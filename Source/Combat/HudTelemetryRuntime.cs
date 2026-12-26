@@ -7489,12 +7489,22 @@ namespace Dizzlow.ImpactCue
 
             mapMatchedCount++;
 
-            var questName = CombatIntrospection.LocalizeHudText(
-                ReadStringMember(template, "Name", "QuestName", "name") ?? string.Empty);
+            var rawQuestName = ReadStringMember(template, "Name", "QuestName", "name") ?? string.Empty;
+            var questName = !QuestRuntimeCache.LooksLikeUnresolvedQuestLocaleKey(rawQuestName)
+                ? rawQuestName.Trim()
+                : string.Empty;
+            if (string.IsNullOrWhiteSpace(questName))
+            {
+                var localizedName = CombatIntrospection.LocalizeHudText(rawQuestName);
+                if (!QuestRuntimeCache.LooksLikeUnresolvedQuestLocaleKey(localizedName))
+                    questName = localizedName;
+            }
             if (string.IsNullOrWhiteSpace(questName))
             {
                 var questId = ReadStringMember(quest, "Qid", "qid", "QuestId", "QuestID", "Id", "_id");
-                questName = CombatIntrospection.LocalizeHudText(questId);
+                var localizedId = CombatIntrospection.LocalizeHudText(questId);
+                if (!QuestRuntimeCache.LooksLikeUnresolvedQuestLocaleKey(localizedId))
+                    questName = localizedId;
             }
             if (string.IsNullOrWhiteSpace(questName))
                 questName = "QUEST";

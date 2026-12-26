@@ -210,17 +210,55 @@ namespace Dizzlow.ImpactCue
             try
             {
                 if (quest.Template != null)
-                    name = CombatIntrospection.LocalizeHudText(quest.Template.NameLocaleKey);
+                {
+                    var templateName = quest.Template.Name;
+                    if (!string.IsNullOrWhiteSpace(templateName) && !LooksLikeUnresolvedQuestLocaleKey(templateName))
+                        name = templateName.Trim();
+
+                    if (string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(quest.Template.NameLocaleKey))
+                    {
+                        var localized = CombatIntrospection.LocalizeHudText(quest.Template.NameLocaleKey);
+                        if (!string.IsNullOrWhiteSpace(localized) && !LooksLikeUnresolvedQuestLocaleKey(localized))
+                            name = localized.Trim();
+                    }
+                }
             }
             catch { }
 
             if (string.IsNullOrWhiteSpace(name))
             {
-                try { name = CombatIntrospection.LocalizeHudText(quest.Id ?? string.Empty); }
+                try
+                {
+                    var localizedId = CombatIntrospection.LocalizeHudText(quest.Id ?? string.Empty);
+                    if (!string.IsNullOrWhiteSpace(localizedId) && !LooksLikeUnresolvedQuestLocaleKey(localizedId))
+                        name = localizedId.Trim();
+                }
                 catch { name = string.Empty; }
             }
 
             return string.IsNullOrWhiteSpace(name) ? "QUEST" : name;
+        }
+
+        internal static bool LooksLikeUnresolvedQuestLocaleKey(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return true;
+
+            var trimmed = value.Trim();
+            var spaceIndex = trimmed.IndexOf(' ');
+            var prefix = spaceIndex > 0 ? trimmed.Substring(0, spaceIndex) : trimmed;
+            if (prefix.Length != 24)
+                return false;
+
+            for (var i = 0; i < 24; i++)
+            {
+                if (!System.Uri.IsHexDigit(prefix[i]))
+                    return false;
+            }
+
+            return spaceIndex < 0 ||
+                   trimmed.EndsWith(" name", System.StringComparison.OrdinalIgnoreCase) ||
+                   trimmed.EndsWith(" description", System.StringComparison.OrdinalIgnoreCase);
         }
     }
 }
