@@ -402,7 +402,7 @@ namespace Dizzlow.ImpactCue
                 if (value == null)
                     continue;
 
-                var text = value.ToString();
+                var text = CombatIntrospection.SafeToString(value);
                 if (!string.IsNullOrWhiteSpace(text))
                     return text;
             }
@@ -437,7 +437,7 @@ namespace Dizzlow.ImpactCue
 
                     if (IsDestinationMemberName(field.Name))
                     {
-                        var text = value.ToString();
+                        var text = CombatIntrospection.SafeToString(value);
                         if (!string.IsNullOrWhiteSpace(text))
                             return text;
                     }
@@ -470,7 +470,7 @@ namespace Dizzlow.ImpactCue
 
                     if (IsDestinationMemberName(property.Name))
                     {
-                        var text = value.ToString();
+                        var text = CombatIntrospection.SafeToString(value);
                         if (!string.IsNullOrWhiteSpace(text))
                             return text;
                     }

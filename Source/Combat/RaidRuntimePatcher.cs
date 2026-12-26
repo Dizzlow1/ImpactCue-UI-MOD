@@ -32,7 +32,9 @@ namespace Dizzlow.ImpactCue
             HudTelemetryRuntime.SetBtrPassengerLifecycleHookAvailable(btrPassengerHooks >= 2);
 
             PatchQuestTriggerAwake(harmony);
-            PatchQuestTriggerSetId(harmony);
+            // Skip TriggerWithId.SetId on IL2CPP: its native body is ICF-folded with 230+ unrelated setters
+            // (e.g. AmplifyMotionPostProcess.set_Instance), causing an access violation on startup if detoured.
+            // Dynamic MOD quest zones automatically use the sliced scene-index fallback.
 
             var targets = FindExfilInitializationTargets();
             if (targets.Count == 0)
@@ -286,7 +288,7 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-        private static void TransitTimerSetPostfix(IEnumerable<TransitPoint> __0, bool __1)
+        private static void TransitTimerSetPostfix(Il2CppSystem.Collections.Generic.IEnumerable<TransitPoint> __0, bool __1)
         {
             HudTelemetryRuntime.NotifyTransitTimerPoints(__0, __1);
         }

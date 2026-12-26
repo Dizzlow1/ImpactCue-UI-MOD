@@ -471,7 +471,7 @@ namespace Dizzlow.ImpactCue
                         hideFlags = HideFlags.HideAndDontSave
                     };
 
-                    if (!texture.LoadImage(bytes, false))
+                    if (!ImageConversion.LoadImage(texture, (Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>)bytes, false))
                     {
                         UnityEngine.Object.Destroy(texture);
                         return null;

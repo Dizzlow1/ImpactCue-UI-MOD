@@ -71,7 +71,7 @@ namespace Dizzlow.ImpactCue
                     {
                         stream.CopyTo(bytes);
                         texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                        if (!texture.LoadImage(bytes.ToArray(), true)) throw new InvalidDataException(name);
+                        if (!ImageConversion.LoadImage(texture, (Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>)bytes.ToArray(), true)) throw new InvalidDataException(name);
                     }
                 }
                 texture.filterMode = FilterMode.Bilinear;

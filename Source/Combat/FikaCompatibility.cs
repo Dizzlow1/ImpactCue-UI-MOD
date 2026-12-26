@@ -890,11 +890,11 @@ namespace Dizzlow.ImpactCue
                 var type = source.GetType();
                 var property = type.GetProperty(memberName, AnyInstance);
                 if (property != null)
-                    return property.GetValue(source, null)?.ToString() ?? string.Empty;
+                    return CombatIntrospection.SafeToString(property.GetValue(source, null));
 
                 var field = type.GetField(memberName, AnyInstance);
                 if (field != null)
-                    return field.GetValue(source)?.ToString() ?? string.Empty;
+                    return CombatIntrospection.SafeToString(field.GetValue(source));
             }
             catch { }
 

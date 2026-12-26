@@ -739,6 +739,31 @@ namespace Dizzlow.ImpactCue
             return null;
         }
 
+        internal static string SafeToString(object value)
+        {
+            if (value == null)
+                return string.Empty;
+
+            if (value is string text)
+                return text;
+
+            if (value is Enum || value is IFormattable || value is bool)
+                return value.ToString() ?? string.Empty;
+
+            if (value is Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase il2Obj)
+            {
+                if (il2Obj.Pointer == IntPtr.Zero)
+                    return string.Empty;
+
+                if (il2Obj is UnityEngine.Object unityObj)
+                    return unityObj != null ? (unityObj.name ?? string.Empty) : string.Empty;
+
+                return string.Empty;
+            }
+
+            return value.ToString() ?? string.Empty;
+        }
+
         private static string ReadText(object instance, string name)
         {
             if (instance == null || string.IsNullOrEmpty(name))
@@ -750,7 +775,7 @@ namespace Dizzlow.ImpactCue
                 if (value == null)
                     return string.Empty;
 
-                var text = value.ToString();
+                var text = SafeToString(value);
                 return !string.IsNullOrWhiteSpace(text) ? text : string.Empty;
             }
             catch
@@ -777,7 +802,7 @@ namespace Dizzlow.ImpactCue
                     var value = ReadMember(instance, name);
                     if (value != null)
                     {
-                        var text = value.ToString();
+                        var text = SafeToString(value);
                         if (!string.IsNullOrWhiteSpace(text))
                             return text;
                     }

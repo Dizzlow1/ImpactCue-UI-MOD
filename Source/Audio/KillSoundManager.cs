@@ -126,9 +126,6 @@ namespace Dizzlow.ImpactCue
             catch (Exception ex) { Plugin.Debug("Could not create custom sound directory: " + ex.Message); }
         }
 
-        private static readonly AudioSettings.AudioConfigurationChangeHandler AudioConfigChangedHandler =
-            (AudioSettings.AudioConfigurationChangeHandler)OnAudioConfigurationChanged;
-
         internal static void Initialize(GameObject host)
         {
             if (host != null)
@@ -138,7 +135,7 @@ namespace Dizzlow.ImpactCue
 
             if (!_audioConfigSubscribed)
             {
-                AudioSettings.OnAudioConfigurationChanged += AudioConfigChangedHandler;
+                AudioSettings.OnAudioConfigurationChanged += OnAudioConfigurationChanged;
                 _audioConfigSubscribed = true;
             }
 
@@ -289,7 +286,7 @@ namespace Dizzlow.ImpactCue
 
             if (_audioConfigSubscribed)
             {
-                AudioSettings.OnAudioConfigurationChanged -= AudioConfigChangedHandler;
+                AudioSettings.OnAudioConfigurationChanged -= OnAudioConfigurationChanged;
                 _audioConfigSubscribed = false;
             }
 

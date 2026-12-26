@@ -4763,9 +4763,6 @@ namespace Dizzlow.ImpactCue
             AddExtractMarkersFallback(world, player);
         }
 
-        private static readonly Il2CppSystem.Action<ExfiltrationPoint, EExfiltrationStatus> ExtractStatusChangedHandler =
-            (Il2CppSystem.Action<ExfiltrationPoint, EExfiltrationStatus>)OnExtractStatusChanged;
-
         private static void SubscribeExtractStatus(ExfiltrationPoint extract)
         {
             if (extract == null || !SubscribedExtractPoints.Add(extract))
@@ -4773,7 +4770,7 @@ namespace Dizzlow.ImpactCue
 
             try
             {
-                extract.OnStatusChanged += ExtractStatusChangedHandler;
+                extract.OnStatusChanged += OnExtractStatusChanged;
             }
             catch
             {
@@ -4787,7 +4784,7 @@ namespace Dizzlow.ImpactCue
             {
                 if (extract == null)
                     continue;
-                try { extract.OnStatusChanged -= ExtractStatusChangedHandler; }
+                try { extract.OnStatusChanged -= OnExtractStatusChanged; }
                 catch { }
             }
             SubscribedExtractPoints.Clear();
@@ -5621,15 +5618,17 @@ namespace Dizzlow.ImpactCue
                 StrictTransitPointsById.Clear();
         }
 
-        internal static void NotifyTransitTimerPoints(IEnumerable<TransitPoint> transitPoints, bool eventPlayer)
+        internal static void NotifyTransitTimerPoints(Il2CppSystem.Collections.Generic.IEnumerable<TransitPoint> transitPoints, bool eventPlayer)
         {
             if (transitPoints == null)
                 return;
 
             var changed = false;
             var received = 0;
-            foreach (var point in transitPoints)
+            var enumerator = transitPoints.GetEnumerator();
+            while (enumerator != null && enumerator.MoveNext())
             {
+                var point = enumerator.Current;
                 if (point == null)
                     continue;
 
@@ -6121,7 +6120,7 @@ namespace Dizzlow.ImpactCue
 
             try
             {
-                var rendered = value.ToString();
+                var rendered = CombatIntrospection.SafeToString(value);
                 var type = value.GetType();
                 if (!string.IsNullOrWhiteSpace(rendered) &&
                     !string.Equals(rendered, type.Name, StringComparison.Ordinal) &&
@@ -9625,7 +9624,7 @@ namespace Dizzlow.ImpactCue
                     var value = ReadMember(instance, names[i]);
                     if (value == null)
                         continue;
-                    var text = value.ToString();
+                    var text = CombatIntrospection.SafeToString(value);
                     if (!string.IsNullOrWhiteSpace(text))
                         return text;
                 }
@@ -9814,7 +9813,7 @@ namespace Dizzlow.ImpactCue
             var type = value.GetType();
             if (type.IsPrimitive || type.IsEnum || value is decimal)
             {
-                var scalar = value.ToString();
+                var scalar = CombatIntrospection.SafeToString(value);
                 if (!string.IsNullOrWhiteSpace(scalar))
                     result.Add(scalar.Trim());
                 return;
