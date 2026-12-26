@@ -8,13 +8,28 @@ namespace Dizzlow.ImpactCue
     {
         private static MethodInfo _localizedStringMethod;
         private static bool _localizedStringMethodResolved;
+        private static object[] _localizedInvokeArguments;
+        private static readonly Dictionary<string, string> LocalizationCache =
+            new Dictionary<string, string>(StringComparer.Ordinal);
+        private const int LocalizationCacheSoftLimit = 512;
+        private static readonly string[] WeaponWrapperMembers =
+        {
+            "Item", "Weapon", "TemplateItem", "CurrentWeapon", "RootItem"
+        };
+        private static readonly string[] WeaponTemplateIdMemberNames =
+            { "TemplateId", "TemplateID", "templateId", "templateID", "Tpl", "_tpl" };
+        private static readonly string[] TemplateObjectIdMemberNames =
+            { "_id", "Id", "ID", "TemplateId", "TemplateID", "templateId" };
+
+        private static object _cachedWeaponIdentitySource;
+        private static string _cachedWeaponIdentityName;
+        private static string _cachedWeaponIdentityTemplateId;
 
         internal static string GetWeaponDisplayName(object weapon)
         {
             if (weapon == null)
                 return "WEAPON";
 
-            // Some EFT builds expose an already-resolved value. Prefer that when available.
             var directLocalized = ReadString(weapon, "LocalizedShortName");
             if (IsUsableWeaponLabel(directLocalized))
                 return directLocalized.Trim();
@@ -39,11 +54,10 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-                // ignored
+
             }
 
-            // A few wrappers expose an inventory Item rather than the weapon template itself.
-            foreach (var memberName in new[] { "Item", "Weapon", "TemplateItem" })
+            foreach (var memberName in WeaponWrapperMembers)
             {
                 try
                 {
@@ -72,12 +86,167 @@ namespace Dizzlow.ImpactCue
                 }
                 catch
                 {
-                    // Try the next wrapper path.
+
                 }
             }
 
-            // Do not expose an unresolved localization key / numeric token in the HUD.
             return GetWeaponCategoryLabel(weapon);
+        }
+
+        internal static string GetWeaponTemplateId(object weapon)
+        {
+            if (weapon == null)
+                return string.Empty;
+
+            var direct = ReadText(weapon, WeaponTemplateIdMemberNames);
+            if (!string.IsNullOrWhiteSpace(direct))
+                return direct.Trim();
+
+            try
+            {
+                var template = ReadMember(weapon, "Template");
+                var templateId = ReadText(template, TemplateObjectIdMemberNames);
+                if (!string.IsNullOrWhiteSpace(templateId))
+                    return templateId.Trim();
+            }
+            catch { }
+
+            foreach (var memberName in WeaponWrapperMembers)
+            {
+                try
+                {
+                    var inner = ReadMember(weapon, memberName);
+                    if (inner == null || ReferenceEquals(inner, weapon))
+                        continue;
+
+                    var innerId = ReadText(inner, WeaponTemplateIdMemberNames);
+                    if (!string.IsNullOrWhiteSpace(innerId))
+                        return innerId.Trim();
+
+                    var innerTemplate = ReadMember(inner, "Template");
+                    var templateId = ReadText(innerTemplate, TemplateObjectIdMemberNames);
+                    if (!string.IsNullOrWhiteSpace(templateId))
+                        return templateId.Trim();
+                }
+                catch { }
+            }
+
+            return string.Empty;
+        }
+
+        internal static void ResolveWeaponIdentity(object weapon, object aggressor, out string weaponName, out string templateId)
+        {
+            if (weapon != null && ReferenceEquals(weapon, _cachedWeaponIdentitySource))
+            {
+                weaponName = _cachedWeaponIdentityName;
+                templateId = _cachedWeaponIdentityTemplateId;
+            }
+            else
+            {
+                weaponName = GetWeaponDisplayName(weapon);
+                templateId = GetWeaponTemplateId(weapon);
+
+                if (weapon != null)
+                {
+                    _cachedWeaponIdentitySource = weapon;
+                    _cachedWeaponIdentityName = weaponName;
+                    _cachedWeaponIdentityTemplateId = templateId;
+                }
+            }
+
+            var needsNameFallback = IsGenericWeaponLabel(weaponName);
+            var needsTemplateFallback = string.IsNullOrWhiteSpace(templateId);
+            if (!needsNameFallback && !needsTemplateFallback)
+                return;
+
+            var heldItem = GetActorHeldItem(aggressor);
+            if (heldItem == null || ReferenceEquals(heldItem, weapon))
+                return;
+
+            if (needsNameFallback)
+            {
+                var heldName = GetWeaponDisplayName(heldItem);
+                if (!IsGenericWeaponLabel(heldName))
+                    weaponName = heldName;
+            }
+
+            if (needsTemplateFallback)
+            {
+                var heldTemplateId = GetWeaponTemplateId(heldItem);
+                if (!string.IsNullOrWhiteSpace(heldTemplateId))
+                    templateId = heldTemplateId;
+            }
+        }
+
+        internal static object GetActorHeldItem(object actor)
+        {
+            return TryGetActorHeldItem(actor, 0);
+        }
+
+        internal static bool IsGenericWeaponLabel(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return true;
+
+            var text = value.Trim();
+            return string.Equals(text, "WEAPON", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(text, "AR", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(text, "SMG", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(text, "SG", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(text, "SR", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(text, "PISTOL", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(text, "LMG", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(text, "MELEE", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(text, "GL", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static object TryGetActorHeldItem(object actor, int depth)
+        {
+            if (actor == null || depth > 5)
+                return null;
+
+            try
+            {
+                var handsController = ReadMember(actor, "HandsController") ??
+                                      ReadMember(actor, "handsController") ??
+                                      ReadMember(actor, "ObservedHandsController") ??
+                                      ReadMember(actor, "FirearmController");
+                var item = ReadMember(handsController, "Item") ??
+                           ReadMember(handsController, "item") ??
+                           ReadMember(handsController, "Weapon") ??
+                           ReadMember(handsController, "CurrentWeapon");
+                if (item != null)
+                    return item;
+
+                item = ReadMember(actor, "CurrentWeapon") ?? ReadMember(actor, "Weapon") ?? ReadMember(actor, "Item");
+                if (item != null && !ReferenceEquals(item, actor))
+                    return item;
+
+                foreach (var memberName in ActorWrapperMembers)
+                {
+                    var inner = ReadMember(actor, memberName);
+                    if (inner == null || ReferenceEquals(inner, actor))
+                        continue;
+
+                    item = TryGetActorHeldItem(inner, depth + 1);
+                    if (item != null)
+                        return item;
+                }
+            }
+            catch
+            {
+            }
+
+            return null;
+        }
+
+        internal static string LocalizeHudText(string key)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                return string.Empty;
+
+            var localized = TryLocalize(key);
+            return string.IsNullOrWhiteSpace(localized) ? key.Trim() : localized.Trim();
         }
 
         private static string TryLocalize(string key)
@@ -86,30 +255,33 @@ namespace Dizzlow.ImpactCue
                 return string.Empty;
 
             key = key.Trim();
+            if (LocalizationCache.TryGetValue(key, out var cached))
+                return cached;
 
+            var result = string.Empty;
             try
             {
                 var method = ResolveLocalizedStringMethod();
-                if (method != null)
+                if (method != null && _localizedInvokeArguments != null)
                 {
-                    var parameters = method.GetParameters();
-                    var arguments = new object[parameters.Length];
-                    arguments[0] = key;
-                    for (var i = 1; i < parameters.Length; i++)
-                        arguments[i] = parameters[i].DefaultValue;
-
-                    var value = method.Invoke(null, arguments) as string;
+                    _localizedInvokeArguments[0] = key;
+                    var value = method.Invoke(null, _localizedInvokeArguments) as string;
                     if (IsUsableWeaponLabel(value) && !string.Equals(value.Trim(), key, StringComparison.Ordinal))
-                        return value.Trim();
+                        result = value.Trim();
                 }
             }
             catch
             {
-                // Fall through to accepting an already-human-readable ShortName.
+
             }
 
-            // Some item sources already contain a human-readable ShortName rather than a locale key.
-            return IsUsableWeaponLabel(key) ? key : string.Empty;
+            if (string.IsNullOrEmpty(result) && IsUsableWeaponLabel(key))
+                result = key;
+
+            if (LocalizationCache.Count >= LocalizationCacheSoftLimit)
+                LocalizationCache.Clear();
+            LocalizationCache[key] = result;
+            return result;
         }
 
         private static MethodInfo ResolveLocalizedStringMethod()
@@ -121,73 +293,78 @@ namespace Dizzlow.ImpactCue
 
             try
             {
-                var assemblies = AppDomain.CurrentDomain.GetAssemblies();
 
-                // Prefer EFT's own Assembly-CSharp implementation before any mod-provided extension.
-                for (var pass = 0; pass < 2 && _localizedStringMethod == null; pass++)
+                Assembly assemblyCSharp = null;
+                var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+                for (var i = 0; i < assemblies.Length; i++)
                 {
-                    foreach (var assembly in assemblies)
+                    var assembly = assemblies[i];
+                    if (assembly != null && string.Equals(assembly.GetName().Name, "Assembly-CSharp", StringComparison.OrdinalIgnoreCase))
                     {
-                        var isAssemblyCSharp = string.Equals(assembly.GetName().Name, "Assembly-CSharp", StringComparison.OrdinalIgnoreCase);
-                        if ((pass == 0) != isAssemblyCSharp)
+                        assemblyCSharp = assembly;
+                        break;
+                    }
+                }
+
+                if (assemblyCSharp == null)
+                    return null;
+
+                foreach (var type in SafeGetTypes(assemblyCSharp))
+                {
+                    if (type == null || !type.IsAbstract || !type.IsSealed)
+                        continue;
+
+                    MethodInfo[] methods;
+                    try
+                    {
+                        methods = type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    for (var m = 0; m < methods.Length; m++)
+                    {
+                        var method = methods[m];
+                        if (!string.Equals(method.Name, "Localized", StringComparison.Ordinal) ||
+                            method.ReturnType != typeof(string) ||
+                            method.IsGenericMethodDefinition ||
+                            !method.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute), false))
                             continue;
 
-                        foreach (var type in SafeGetTypes(assembly))
+                        var parameters = method.GetParameters();
+                        if (parameters.Length == 0 || parameters[0].ParameterType != typeof(string))
+                            continue;
+
+                        var optionalTail = true;
+                        for (var i = 1; i < parameters.Length; i++)
                         {
-                            if (type == null || !type.IsAbstract || !type.IsSealed)
-                                continue;
-
-                            MethodInfo[] methods;
-                            try
+                            if (!parameters[i].IsOptional)
                             {
-                                methods = type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-                            }
-                            catch
-                            {
-                                continue;
-                            }
-
-                            foreach (var method in methods)
-                            {
-                                if (!string.Equals(method.Name, "Localized", StringComparison.Ordinal) ||
-                                    method.ReturnType != typeof(string) ||
-                                    method.IsGenericMethodDefinition ||
-                                    !method.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute), false))
-                                    continue;
-
-                                var parameters = method.GetParameters();
-                                if (parameters.Length == 0 || parameters[0].ParameterType != typeof(string))
-                                    continue;
-
-                                var optionalTail = true;
-                                for (var i = 1; i < parameters.Length; i++)
-                                {
-                                    if (!parameters[i].IsOptional)
-                                    {
-                                        optionalTail = false;
-                                        break;
-                                    }
-                                }
-
-                                if (optionalTail)
-                                {
-                                    _localizedStringMethod = method;
-                                    break;
-                                }
-                            }
-
-                            if (_localizedStringMethod != null)
+                                optionalTail = false;
                                 break;
+                            }
                         }
 
-                        if (_localizedStringMethod != null)
-                            break;
+                        if (!optionalTail)
+                            continue;
+
+                        _localizedStringMethod = method;
+                        _localizedInvokeArguments = new object[parameters.Length];
+                        for (var i = 1; i < parameters.Length; i++)
+                            _localizedInvokeArguments[i] = parameters[i].DefaultValue;
+                        break;
                     }
+
+                    if (_localizedStringMethod != null)
+                        break;
                 }
             }
             catch
             {
                 _localizedStringMethod = null;
+                _localizedInvokeArguments = null;
             }
 
             return _localizedStringMethod;
@@ -228,7 +405,6 @@ namespace Dizzlow.ImpactCue
             if (text.Length > 48)
                 return false;
 
-            // Reject values that are clearly unresolved localization/template IDs.
             var allDigits = true;
             foreach (var c in text)
             {
@@ -291,7 +467,7 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-                // ignored
+
             }
 
             var text = string.Join(" ", probes).ToLowerInvariant();

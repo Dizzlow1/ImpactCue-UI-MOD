@@ -5,31 +5,36 @@ namespace Dizzlow.ImpactCue
 {
     internal static partial class ImpactGui
     {
-        private static void DrawHitMarker(bool editing)
+        private static void DrawHitMarker(bool editing, bool previewing)
         {
+
             var hit = CombatRuntime.CurrentHit;
-            if (!editing && hit == null)
+            if (!previewing && hit == null)
                 return;
 
-            if (!editing && !Plugin.ShowHitMarkerWhileAiming.Value && hit.WasAiming)
+            if (!previewing && !Plugin.ShowHitMarkerWhileAiming.Value && hit.WasAiming)
                 return;
 
             var duration = Math.Max(0.05f, Plugin.HitDuration.Value);
-            var age = editing ? 0.09f : Plugin.HudTime - hit.Started;
-            if (!editing && (age < 0f || age > duration))
+            var age = previewing ? 0.09f : Plugin.HudTime - hit.Started;
+            if (!previewing && (age < 0f || age > duration))
                 return;
 
-            var t = editing ? 1f : Mathf.Clamp01(age / duration);
-            var fadeIn = editing ? 1f : Mathf.Clamp01(age / 0.035f);
-            var fadeOut = editing ? 1f : Mathf.Clamp01((duration - age) / 0.09f);
-            var alpha = editing ? 0.95f : Mathf.Min(fadeIn, fadeOut);
-            var settle = 1f - Mathf.Pow(1f - Mathf.Clamp01(t * 1.8f), 3f);
-            var scale = Mathf.Clamp(Screen.height / 1080f, 0.70f, 1.60f)
+            var t = previewing ? 1f : Mathf.Clamp01(age / duration);
+            var fadeIn = previewing ? 1f : Mathf.Clamp01(age / 0.035f);
+            var fadeOut = previewing ? 1f : Mathf.Clamp01((duration - age) / 0.09f);
+            var alpha = previewing ? 0.95f : Mathf.Min(fadeIn, fadeOut);
+            var settleProgress = Mathf.Clamp01(t * 1.8f);
+            var settleRemaining = 1f - settleProgress;
+            var settle = 1f - settleRemaining * settleRemaining * settleRemaining;
+            var screenWidth = Screen.width;
+            var screenHeight = Screen.height;
+            var scale = Mathf.Clamp(screenHeight / 1080f, 0.70f, 1.60f)
                         * Plugin.MarkerScale.Value * Plugin.GlobalHudScale.Value;
 
             var center = new Vector2(
-                Mathf.Clamp01(Plugin.HitMarkerX.Value) * Screen.width,
-                Mathf.Clamp01(Plugin.HitMarkerY.Value) * Screen.height);
+                Mathf.Clamp01(Plugin.HitMarkerX.Value) * screenWidth,
+                Mathf.Clamp01(Plugin.HitMarkerY.Value) * screenHeight);
 
             var finalGap = Math.Max(2f, Plugin.MarkerGap.Value) * scale;
             var gap = Mathf.Lerp(finalGap + 10f * scale, finalGap, settle);
@@ -37,17 +42,18 @@ namespace Dizzlow.ImpactCue
             var thickness = Mathf.Max(0.8f, Plugin.MarkerThickness.Value * scale);
 
             var baseColor = Plugin.HitMarkerColor.Value;
-            if (!editing && hit.Kind == ImpactKind.Kill && Plugin.UseKillMarkerColor.Value)
+            if (!previewing && hit.Kind == ImpactKind.Kill && Plugin.UseKillMarkerColor.Value)
                 baseColor = Plugin.KillMarkerColor.Value;
-            else if (!editing && hit.Kind == ImpactKind.Head && Plugin.UseHeadshotMarkerColor.Value)
+            else if (!previewing && hit.Kind == ImpactKind.Head && Plugin.UseHeadshotMarkerColor.Value)
                 baseColor = Plugin.HeadshotHitMarkerColor.Value;
 
             var color = WithAlpha(baseColor, alpha);
             var opacity = Mathf.Clamp01(Plugin.GlobalHudOpacity.Value);
             var shadow = new Color(0f, 0f, 0f, 0.50f * alpha * opacity);
 
-            DrawMarkerStyle(center, gap, length, thickness, shadow, scale, true);
-            DrawMarkerStyle(center, gap, length, thickness, color, scale, false);
+            var markerStyle = Plugin.HitMarkerStyle.Value;
+            DrawMarkerStyle(center, gap, length, thickness, shadow, scale, true, markerStyle);
+            DrawMarkerStyle(center, gap, length, thickness, color, scale, false, markerStyle);
 
             if (editing)
             {
@@ -57,9 +63,9 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-        private static void DrawMarkerStyle(Vector2 center, float gap, float length, float thickness, Color color, float scale, bool shadow)
+        private static void DrawMarkerStyle(Vector2 center, float gap, float length, float thickness, Color color, float scale, bool shadow, MarkerStyleMode markerStyle)
         {
-            switch (Plugin.HitMarkerStyle.Value)
+            switch (markerStyle)
             {
                 case MarkerStyleMode.Cross:
                     DrawMarkerSlash(center + new Vector2(0f, -gap), 90f, length, thickness, color, scale, shadow);

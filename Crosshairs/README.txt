@@ -1,0 +1,1 @@
+PNG, JPG, JPEG, BMP or TGA.

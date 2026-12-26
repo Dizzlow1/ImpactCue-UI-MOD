@@ -6,10 +6,10 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>ImpactCue-UI-MOD</AssemblyName>
     <RootNamespace>Dizzlow.ImpactCue</RootNamespace>
-    <Version>1.4.8</Version>
-    <AssemblyVersion>1.4.8.0</AssemblyVersion>
-    <FileVersion>1.4.8.0</FileVersion>
-    <InformationalVersion>1.4.8-SPT4.1.5</InformationalVersion>
+    <Version>2.0.3</Version>
+    <AssemblyVersion>2.0.3.0</AssemblyVersion>
+    <FileVersion>2.0.3.0</FileVersion>
+    <InformationalVersion>2.0.3-SPT4.1.6</InformationalVersion>
     <Authors>Dizzlow</Authors>
     <Company>Dizzlow</Company>
     <Product>ImpactCue-UI-MOD</Product>
@@ -32,6 +32,14 @@
       <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="ItemComponent.Types">
+      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\ItemComponent.Types.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Comfort">
+      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\Comfort.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine">
       <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.dll</HintPath>
       <Private>false</Private>
@@ -44,9 +52,316 @@
       <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.IMGUIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.ImageConversionModule">
+      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.PhysicsModule">
+      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.PhysicsModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.AudioModule">
+      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.AudioModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UnityWebRequestModule">
+      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.UnityWebRequestModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UnityWebRequestAudioModule">
+      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.UnityWebRequestAudioModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.TextRenderingModule">
       <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Audio\Presets\ApexStyle1.wav">
+      <LogicalName>ImpactCue.Audio.ApexStyle1.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Audio\Presets\ApexStyle2.wav">
+      <LogicalName>ImpactCue.Audio.ApexStyle2.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Audio\Presets\ApexStyle3.wav">
+      <LogicalName>ImpactCue.Audio.ApexStyle3.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Audio\Presets\ApexStyle4.wav">
+      <LogicalName>ImpactCue.Audio.ApexStyle4.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Audio\Presets\ValorantStyle1.wav">
+      <LogicalName>ImpactCue.Audio.ValorantStyle1.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Audio\Presets\ValorantStyle2.wav">
+      <LogicalName>ImpactCue.Audio.ValorantStyle2.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Audio\Presets\FortniteStyle1.wav">
+      <LogicalName>ImpactCue.Audio.FortniteStyle1.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Audio\Presets\AmongUsStyle1.wav">
+      <LogicalName>ImpactCue.Audio.AmongUsStyle1.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Audio\Presets\CODStyle1.wav">
+      <LogicalName>ImpactCue.Audio.CODStyle1.wav</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Audio\Presets\BattlefieldStyle1.wav">
+      <LogicalName>ImpactCue.Audio.BattlefieldStyle1.wav</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <EmbeddedResource Include="UI\Assets\ImpactCueHeader.rgba"><LogicalName>ImpactCue.Settings.ImpactCueHeader.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\DeveloperShortcut.png"><LogicalName>ImpactCue.Settings.DeveloperShortcut.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\DeveloperShortcutGlint.png"><LogicalName>ImpactCue.Settings.DeveloperShortcutGlint.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\DeveloperProfile.png"><LogicalName>ImpactCue.Settings.DeveloperProfile.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\DeveloperProfileMaschine.png"><LogicalName>ImpactCue.Settings.DeveloperProfileMaschine.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\CopyIcon.rgba"><LogicalName>ImpactCue.Settings.Controls.Copy.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\SliderThumb.rgba"><LogicalName>ImpactCue.Settings.Controls.SliderThumb.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\ArmorHitShield.png"><LogicalName>ImpactCue.HitFeedback.ArmorShield.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\MagazineHud\MagazineWhite.png"><LogicalName>ImpactCue.MagazineHud.MagazineWhite.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\PmcExtract.rgba"><LogicalName>ImpactCue.HudIcons.PmcExtract.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\ScavExtract.rgba"><LogicalName>ImpactCue.HudIcons.ScavExtract.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Transit.rgba"><LogicalName>ImpactCue.HudIcons.Transit.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Health.rgba"><LogicalName>ImpactCue.HudIcons.Health.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Hydration.rgba"><LogicalName>ImpactCue.HudIcons.Hydration.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Energy.rgba"><LogicalName>ImpactCue.HudIcons.Energy.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Weight.rgba"><LogicalName>ImpactCue.HudIcons.Weight.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Lungs.rgba"><LogicalName>ImpactCue.HudIcons.Lungs.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Ammo.rgba"><LogicalName>ImpactCue.HudIcons.Ammo.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Quest.rgba"><LogicalName>ImpactCue.HudIcons.Quest.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Airdrop.rgba"><LogicalName>ImpactCue.HudIcons.Airdrop.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Btr.rgba"><LogicalName>ImpactCue.HudIcons.Btr.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\BtrPassengerTopViewSimple.png"><LogicalName>ImpactCue.HudIcons.BtrPassengerTopViewSimple.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Train.rgba"><LogicalName>ImpactCue.HudIcons.Train.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\GrenadeFrag.rgba"><LogicalName>ImpactCue.HudIcons.GrenadeFrag.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\GrenadeSmokeGas.rgba"><LogicalName>ImpactCue.HudIcons.GrenadeSmokeGas.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\HealthNormal.rgba"><LogicalName>ImpactCue.HudIcons.HealthNormal.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\HealthHealing.rgba"><LogicalName>ImpactCue.HudIcons.HealthHealing.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\HealthDamaged.rgba"><LogicalName>ImpactCue.HudIcons.HealthDamaged.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\AmmoAuto.rgba"><LogicalName>ImpactCue.HudIcons.AmmoAuto.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\AmmoSemi.rgba"><LogicalName>ImpactCue.HudIcons.AmmoSemi.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\NavGeneral.rgba"><LogicalName>ImpactCue.Settings.Nav.General.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\NavCombat.rgba"><LogicalName>ImpactCue.Settings.Nav.Combat.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\NavKillFeed.rgba"><LogicalName>ImpactCue.Settings.Nav.KillFeed.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\NavAudio.rgba"><LogicalName>ImpactCue.Settings.Nav.Audio.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\NavTacticalHud.rgba"><LogicalName>ImpactCue.Settings.Nav.TacticalHud.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\NavAdvanced.rgba"><LogicalName>ImpactCue.Settings.Nav.Advanced.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\ActionMore.rgba"><LogicalName>ImpactCue.Settings.Controls.ActionMore.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\ActionPlay.rgba"><LogicalName>ImpactCue.Settings.Controls.ActionPlay.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\ActionSearch.rgba"><LogicalName>ImpactCue.Settings.Controls.ActionSearch.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\TargetBlackDivision.png"><LogicalName>ImpactCue.Identity.BlackDivision.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\TargetWedgeBoss.png"><LogicalName>ImpactCue.Identity.Wedge.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\TargetKilla.png"><LogicalName>ImpactCue.Identity.Killa.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\TargetTagilla.png"><LogicalName>ImpactCue.Identity.Tagilla.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK101.png"><LogicalName>ImpactCue.WeaponIcons.AK101.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK102.png"><LogicalName>ImpactCue.WeaponIcons.AK102.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK103.png"><LogicalName>ImpactCue.WeaponIcons.AK103.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK104.png"><LogicalName>ImpactCue.WeaponIcons.AK104.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK105.png"><LogicalName>ImpactCue.WeaponIcons.AK105.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK12.png"><LogicalName>ImpactCue.WeaponIcons.AK12.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK545.png"><LogicalName>ImpactCue.WeaponIcons.AK545.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK545Short.png"><LogicalName>ImpactCue.WeaponIcons.AK545Short.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK308.png"><LogicalName>ImpactCue.WeaponIcons.AK308.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK74.png"><LogicalName>ImpactCue.WeaponIcons.AK74.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK74M.png"><LogicalName>ImpactCue.WeaponIcons.AK74M.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK74N.png"><LogicalName>ImpactCue.WeaponIcons.AK74N.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AKM.png"><LogicalName>ImpactCue.WeaponIcons.AKM.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AKMS.png"><LogicalName>ImpactCue.WeaponIcons.AKMS.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AKS74.png"><LogicalName>ImpactCue.WeaponIcons.AKS74.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AKS74N.png"><LogicalName>ImpactCue.WeaponIcons.AKS74N.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AKS74U.png"><LogicalName>ImpactCue.WeaponIcons.AKS74U.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AKS74UB.png"><LogicalName>ImpactCue.WeaponIcons.AKS74UB.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AKS74UN.png"><LogicalName>ImpactCue.WeaponIcons.AKS74UN.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\ASVAL.png"><LogicalName>ImpactCue.WeaponIcons.ASVAL.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\ASh12.png"><LogicalName>ImpactCue.WeaponIcons.ASh12.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AUGA1.png"><LogicalName>ImpactCue.WeaponIcons.AUGA1.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AUGA3.png"><LogicalName>ImpactCue.WeaponIcons.AUGA3.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AXMC.png"><LogicalName>ImpactCue.WeaponIcons.AXMC.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MDR556.png"><LogicalName>ImpactCue.WeaponIcons.MDR556.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Mosin.png"><LogicalName>ImpactCue.WeaponIcons.Mosin.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PM.png"><LogicalName>ImpactCue.WeaponIcons.PM.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PP9Klin.png"><LogicalName>ImpactCue.WeaponIcons.PP9Klin.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\RPK16.png"><LogicalName>ImpactCue.WeaponIcons.RPK16.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SA58.png"><LogicalName>ImpactCue.WeaponIcons.SA58.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Saiga12K.png"><LogicalName>ImpactCue.WeaponIcons.Saiga12K.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Type20.png"><LogicalName>ImpactCue.WeaponIcons.Type20.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\APB.png"><LogicalName>ImpactCue.WeaponIcons.APB.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\APS.png"><LogicalName>ImpactCue.WeaponIcons.APS.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\DesertEagleL5357.png"><LogicalName>ImpactCue.WeaponIcons.DesertEagleL5357.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\DesertEagleL550AE.png"><LogicalName>ImpactCue.WeaponIcons.DesertEagleL550AE.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\DesertEagleL650AE.png"><LogicalName>ImpactCue.WeaponIcons.DesertEagleL650AE.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\DesertEagleMkXIX50AE.png"><LogicalName>ImpactCue.WeaponIcons.DesertEagleMkXIX50AE.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\FiveSeven.png"><LogicalName>ImpactCue.WeaponIcons.FiveSeven.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Glock17.png"><LogicalName>ImpactCue.WeaponIcons.Glock17.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Glock18C.png"><LogicalName>ImpactCue.WeaponIcons.Glock18C.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Glock19X.png"><LogicalName>ImpactCue.WeaponIcons.Glock19X.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\HK416A5.png"><LogicalName>ImpactCue.WeaponIcons.HK416A5.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\HKG36.png"><LogicalName>ImpactCue.WeaponIcons.HKG36.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\HKUSP.png"><LogicalName>ImpactCue.WeaponIcons.HKUSP.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M1911A1.png"><LogicalName>ImpactCue.WeaponIcons.M1911A1.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M45A1.png"><LogicalName>ImpactCue.WeaponIcons.M45A1.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M9A3.png"><LogicalName>ImpactCue.WeaponIcons.M9A3.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MDR762.png"><LogicalName>ImpactCue.WeaponIcons.MDR762.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MP133.png"><LogicalName>ImpactCue.WeaponIcons.MP133.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MP153.png"><LogicalName>ImpactCue.WeaponIcons.MP153.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MP155.png"><LogicalName>ImpactCue.WeaponIcons.MP155.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MTs25512.png"><LogicalName>ImpactCue.WeaponIcons.MTs25512.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M870.png"><LogicalName>ImpactCue.WeaponIcons.M870.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M590A1.png"><LogicalName>ImpactCue.WeaponIcons.M590A1.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\BenelliM3.png"><LogicalName>ImpactCue.WeaponIcons.BenelliM3.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MP43_1C.png"><LogicalName>ImpactCue.WeaponIcons.MP43_1C.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\TOZ106.png"><LogicalName>ImpactCue.WeaponIcons.TOZ106.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\KS23M.png"><LogicalName>ImpactCue.WeaponIcons.KS23M.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MP43SawedOff.png"><LogicalName>ImpactCue.WeaponIcons.MP43SawedOff.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AA12Gen1.png"><LogicalName>ImpactCue.WeaponIcons.AA12Gen1.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AA12Gen2.png"><LogicalName>ImpactCue.WeaponIcons.AA12Gen2.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MP18.png"><LogicalName>ImpactCue.WeaponIcons.MP18.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\RPD.png"><LogicalName>ImpactCue.WeaponIcons.RPD.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\RPDN.png"><LogicalName>ImpactCue.WeaponIcons.RPDN.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PKM.png"><LogicalName>ImpactCue.WeaponIcons.PKM.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PKP.png"><LogicalName>ImpactCue.WeaponIcons.PKP.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M60E6.png"><LogicalName>ImpactCue.WeaponIcons.M60E6.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M60E4.png"><LogicalName>ImpactCue.WeaponIcons.M60E4.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M4A1.png"><LogicalName>ImpactCue.WeaponIcons.M4A1.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\ADAR215.png"><LogicalName>ImpactCue.WeaponIcons.ADAR215.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\TX15DML.png"><LogicalName>ImpactCue.WeaponIcons.TX15DML.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MCXSPEAR.png"><LogicalName>ImpactCue.WeaponIcons.MCXSPEAR.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\VPO136.png"><LogicalName>ImpactCue.WeaponIcons.VPO136.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\VPO209.png"><LogicalName>ImpactCue.WeaponIcons.VPO209.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Saiga9.png"><LogicalName>ImpactCue.WeaponIcons.Saiga9.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\RadianModel1.png"><LogicalName>ImpactCue.WeaponIcons.RadianModel1.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\QBZ191.png"><LogicalName>ImpactCue.WeaponIcons.QBZ191.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SR25.png"><LogicalName>ImpactCue.WeaponIcons.SR25.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\RSASS.png"><LogicalName>ImpactCue.WeaponIcons.RSASS.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M1A.png"><LogicalName>ImpactCue.WeaponIcons.M1A.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SVDS.png"><LogicalName>ImpactCue.WeaponIcons.SVDS.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SVT40.png"><LogicalName>ImpactCue.WeaponIcons.SVT40.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AVT40.png"><LogicalName>ImpactCue.WeaponIcons.AVT40.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SKS.png"><LogicalName>ImpactCue.WeaponIcons.SKS.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\OPSKS.png"><LogicalName>ImpactCue.WeaponIcons.OPSKS.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\VPO101.png"><LogicalName>ImpactCue.WeaponIcons.VPO101.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\VPO215.png"><LogicalName>ImpactCue.WeaponIcons.VPO215.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\T5000M.png"><LogicalName>ImpactCue.WeaponIcons.T5000M.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\DVL10.png"><LogicalName>ImpactCue.WeaponIcons.DVL10.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M700.png"><LogicalName>ImpactCue.WeaponIcons.M700.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SV98.png"><LogicalName>ImpactCue.WeaponIcons.SV98.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\RFB.png"><LogicalName>ImpactCue.WeaponIcons.RFB.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\G28.png"><LogicalName>ImpactCue.WeaponIcons.G28.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Mk18Mjolnir.png"><LogicalName>ImpactCue.WeaponIcons.Mk18Mjolnir.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\VSSVintorez.png"><LogicalName>ImpactCue.WeaponIcons.VSSVintorez.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SIGMPX.png"><LogicalName>ImpactCue.WeaponIcons.SIGMPX.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\HKMP5.png"><LogicalName>ImpactCue.WeaponIcons.HKMP5.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\HKMP5KN.png"><LogicalName>ImpactCue.WeaponIcons.HKMP5KN.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\HKMP7A1.png"><LogicalName>ImpactCue.WeaponIcons.HKMP7A1.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\HKMP7A2.png"><LogicalName>ImpactCue.WeaponIcons.HKMP7A2.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\FNP90.png"><LogicalName>ImpactCue.WeaponIcons.FNP90.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\KRISSVector9x19.png"><LogicalName>ImpactCue.WeaponIcons.KRISSVector9x19.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\KRISSVector45ACP.png"><LogicalName>ImpactCue.WeaponIcons.KRISSVector45ACP.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\HKUMP45.png"><LogicalName>ImpactCue.WeaponIcons.HKUMP45.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PP1901Vityaz.png"><LogicalName>ImpactCue.WeaponIcons.PP1901Vityaz.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PP91Kedr.png"><LogicalName>ImpactCue.WeaponIcons.PP91Kedr.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PP9101KedrB.png"><LogicalName>ImpactCue.WeaponIcons.PP9101KedrB.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PPSh41.png"><LogicalName>ImpactCue.WeaponIcons.PPSh41.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MP9.png"><LogicalName>ImpactCue.WeaponIcons.MP9.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MP9N.png"><LogicalName>ImpactCue.WeaponIcons.MP9N.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SR2M.png"><LogicalName>ImpactCue.WeaponIcons.SR2M.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\9A91.png"><LogicalName>ImpactCue.WeaponIcons.9A91.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\STM9Gen2.png"><LogicalName>ImpactCue.WeaponIcons.STM9Gen2.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\UZI.png"><LogicalName>ImpactCue.WeaponIcons.UZI.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\UZIPro.png"><LogicalName>ImpactCue.WeaponIcons.UZIPro.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MP443Grach.png"><LogicalName>ImpactCue.WeaponIcons.MP443Grach.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Mk47Mutant.png"><LogicalName>ImpactCue.WeaponIcons.Mk47Mutant.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\P226R.png"><LogicalName>ImpactCue.WeaponIcons.P226R.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PB.png"><LogicalName>ImpactCue.WeaponIcons.PB.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PL15.png"><LogicalName>ImpactCue.WeaponIcons.PL15.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\RD704.png"><LogicalName>ImpactCue.WeaponIcons.RD704.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\RSh12.png"><LogicalName>ImpactCue.WeaponIcons.RSh12.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Rhino200DS.png"><LogicalName>ImpactCue.WeaponIcons.Rhino200DS.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Rhino50DS.png"><LogicalName>ImpactCue.WeaponIcons.Rhino50DS.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SCARHX17.png"><LogicalName>ImpactCue.WeaponIcons.SCARHX17.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SCARL.png"><LogicalName>ImpactCue.WeaponIcons.SCARL.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SIGMCX.png"><LogicalName>ImpactCue.WeaponIcons.SIGMCX.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SR1MP.png"><LogicalName>ImpactCue.WeaponIcons.SR1MP.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\TT33.png"><LogicalName>ImpactCue.WeaponIcons.TT33.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\ToyGun20x1mm.png"><LogicalName>ImpactCue.WeaponIcons.ToyGun20x1mm.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Velociraptor.png"><LogicalName>ImpactCue.WeaponIcons.Velociraptor.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\VSK94.png"><LogicalName>ImpactCue.WeaponIcons.VSK94.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SR3M.png"><LogicalName>ImpactCue.WeaponIcons.SR3M.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\TRGM10.png"><LogicalName>ImpactCue.WeaponIcons.TRGM10.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AK50.png"><LogicalName>ImpactCue.WeaponIcons.AK50.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SCARH.png"><LogicalName>ImpactCue.WeaponIcons.SCARH.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\UZIProSMG.png"><LogicalName>ImpactCue.WeaponIcons.UZIProSMG.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SP81.png"><LogicalName>ImpactCue.WeaponIcons.SP81.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Saiga12KFA.png"><LogicalName>ImpactCue.WeaponIcons.Saiga12KFA.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PMT.png"><LogicalName>ImpactCue.WeaponIcons.PMT.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\GP34.png"><LogicalName>ImpactCue.WeaponIcons.GP34.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\GP25.png"><LogicalName>ImpactCue.WeaponIcons.GP25.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M203.png"><LogicalName>ImpactCue.WeaponIcons.M203.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M32A1.png"><LogicalName>ImpactCue.WeaponIcons.M32A1.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\FN40GL.png"><LogicalName>ImpactCue.WeaponIcons.FN40GL.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AGS30.png"><LogicalName>ImpactCue.WeaponIcons.AGS30.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\NSVUtyos.png"><LogicalName>ImpactCue.WeaponIcons.NSVUtyos.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PKTM.png"><LogicalName>ImpactCue.WeaponIcons.PKTM.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\ERFulcrumBayonet.png"><LogicalName>ImpactCue.WeaponIcons.ERFulcrumBayonet.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\BarsA2607.png"><LogicalName>ImpactCue.WeaponIcons.BarsA2607.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\RedRebel.png"><LogicalName>ImpactCue.WeaponIcons.RedRebel.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\KibaTomahawk.png"><LogicalName>ImpactCue.WeaponIcons.KibaTomahawk.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\AntiqueAxe.png"><LogicalName>ImpactCue.WeaponIcons.AntiqueAxe.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MPL50.png"><LogicalName>ImpactCue.WeaponIcons.MPL50.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\6Kh5Bayonet.png"><LogicalName>ImpactCue.WeaponIcons.6Kh5Bayonet.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\MillerM2.png"><LogicalName>ImpactCue.WeaponIcons.MillerM2.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\CrashAxe.png"><LogicalName>ImpactCue.WeaponIcons.CrashAxe.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SP8.png"><LogicalName>ImpactCue.WeaponIcons.SP8.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\CamperAxe.png"><LogicalName>ImpactCue.WeaponIcons.CamperAxe.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\FreemanCrowbar.png"><LogicalName>ImpactCue.WeaponIcons.FreemanCrowbar.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\CultistKnife.png"><LogicalName>ImpactCue.WeaponIcons.CultistKnife.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Taiga1.png"><LogicalName>ImpactCue.WeaponIcons.Taiga1.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\SOGVoodooHawk.png"><LogicalName>ImpactCue.WeaponIcons.SOGVoodooHawk.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\OldHandScythe.png"><LogicalName>ImpactCue.WeaponIcons.OldHandScythe.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\M48Kukri.png"><LogicalName>ImpactCue.WeaponIcons.M48Kukri.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Akula.png"><LogicalName>ImpactCue.WeaponIcons.Akula.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\APOKTWG.png"><LogicalName>ImpactCue.WeaponIcons.APOKTWG.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\PRTaran.png"><LogicalName>ImpactCue.WeaponIcons.PRTaran.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Finka.png"><LogicalName>ImpactCue.WeaponIcons.Finka.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\KABARUSMC.png"><LogicalName>ImpactCue.WeaponIcons.KABARUSMC.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\WeaponIcons\Jagdkommando.png"><LogicalName>ImpactCue.WeaponIcons.Jagdkommando.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair00.rgba"><LogicalName>ImpactCue.Crosshair.Preset00.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair01.rgba"><LogicalName>ImpactCue.Crosshair.Preset01.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair02.rgba"><LogicalName>ImpactCue.Crosshair.Preset02.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair03.rgba"><LogicalName>ImpactCue.Crosshair.Preset03.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair04.rgba"><LogicalName>ImpactCue.Crosshair.Preset04.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair05.rgba"><LogicalName>ImpactCue.Crosshair.Preset05.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair06.rgba"><LogicalName>ImpactCue.Crosshair.Preset06.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair07.rgba"><LogicalName>ImpactCue.Crosshair.Preset07.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair08.rgba"><LogicalName>ImpactCue.Crosshair.Preset08.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair09.rgba"><LogicalName>ImpactCue.Crosshair.Preset09.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair10.rgba"><LogicalName>ImpactCue.Crosshair.Preset10.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair11.rgba"><LogicalName>ImpactCue.Crosshair.Preset11.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair12.rgba"><LogicalName>ImpactCue.Crosshair.Preset12.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\Crosshair\Crosshair13.rgba"><LogicalName>ImpactCue.Crosshair.Preset13.rgba</LogicalName></EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="UI\ArmorZones\armor_base_front.png"><LogicalName>ImpactCue.ArmorZones.armor_base_front.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_base_back.png"><LogicalName>ImpactCue.ArmorZones.armor_base_back.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_helmet_front.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_helmet_front.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_helmet_back.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_helmet_back.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_throat.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_throat.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_back_neck.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_back_neck.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_thorax.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_thorax.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_stomach.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_stomach.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_back.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_back.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_side_left.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_side_left.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_side_right.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_side_right.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_shoulder_left.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_shoulder_left.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_shoulder_right.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_shoulder_right.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_groin.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_groin.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\ArmorZones\armor_zone_buttocks.png"><LogicalName>ImpactCue.ArmorZones.armor_zone_buttocks.png</LogicalName></EmbeddedResource>
   </ItemGroup>
 </Project>

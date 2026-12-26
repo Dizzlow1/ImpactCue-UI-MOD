@@ -1,0 +1,11 @@
+ImpactCue Armor HUD foundation attribution
+
+Original armor-condition HUD author: maschine
+maschine shared the core idea and repository that served as the foundation for ImpactCue's Armor HUD.
+Original project URL recorded in the supplied project: https://github.com/maschine34675/RaidInfoPanels
+Supplied archive commit: 459546e6b3cdb9052d262288726a6bde5d53894c
+Dizzlow reports receiving the repository and permission to use the work.
+The supplied archive has no LICENSE file. This notice does not relicense the donor material under MIT.
+ImpactCue's existing license is unchanged. Retain this attribution when distributing the adapted Armor HUD reader logic.
+
+The current Armor Condition implementation and artwork are ImpactCue-specific modifications built on that foundation.

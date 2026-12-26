@@ -1,0 +1,9 @@
+<!--
+Derived from Tabler Icons: shield
+https://github.com/tabler/tabler-icons/blob/main/icons/outline/shield.svg
+MIT License, Copyright (c) 2020-2026 Paweł Kuna
+ImpactCue uses the original shield path as a filled alpha mask and applies blue HUD styling at runtime.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 24 24">
+  <path d="M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3" fill="#ffffff"/>
+</svg>
