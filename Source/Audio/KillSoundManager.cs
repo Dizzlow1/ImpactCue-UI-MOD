@@ -710,7 +710,8 @@ namespace Dizzlow.ImpactCue
                         return clip;
                     }
 
-                    FailedCustomSelections.Add(value);
+                    // Fall back to Unity's native WAV decoder for non-PCM / compressed WAV formats.
+                    ScheduleCompressedCustomLoad(fullPath, key, value);
                     return null;
                 }
 
@@ -814,7 +815,9 @@ namespace Dizzlow.ImpactCue
                     var extension = Path.GetExtension(fullPath);
                     var audioType = extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase)
                         ? AudioType.MPEG
-                        : AudioType.OGGVORBIS;
+                        : extension.Equals(".wav", StringComparison.OrdinalIgnoreCase)
+                            ? AudioType.WAV
+                            : AudioType.OGGVORBIS;
                     var uri = new Uri(fullPath).AbsoluteUri;
                     request = UnityWebRequestMultimedia.GetAudioClip(uri, audioType);
                     if (request != null)
@@ -853,7 +856,8 @@ namespace Dizzlow.ImpactCue
 
             try
             {
-                yield return operation;
+                while (!operation.isDone)
+                    yield return null;
 
                 if (generation != _clipGeneration)
                 {
@@ -1204,7 +1208,12 @@ namespace Dizzlow.ImpactCue
                         bitsPerSample = reader.ReadUInt16();
                         var remaining = chunkSize - 16;
                         if (remaining > 0)
-                            reader.ReadBytes(remaining);
+                        {
+                            var extra = reader.ReadBytes(remaining);
+                            // WAVE_FORMAT_EXTENSIBLE (0xFFFE): sub-format tag is at offset 8..9 of the extension.
+                            if (audioFormat == 0xFFFE && extra.Length >= 10)
+                                audioFormat = (ushort)(extra[8] | (extra[9] << 8));
+                        }
                     }
                     else if (chunkId == "data")
                     {
@@ -1219,12 +1228,15 @@ namespace Dizzlow.ImpactCue
                         reader.ReadByte();
                 }
 
-                if (audioFormat != 1 || bitsPerSample != 16)
-                    throw new InvalidDataException("Only PCM 16-bit WAV is supported for " + sourceLabel + ".");
-                if (channels < 1 || channels > 2 || sampleRate < 8000 || sampleRate > 192000 || pcmData == null || pcmData.Length < 2)
+                var isPcm = audioFormat == 1 && (bitsPerSample == 8 || bitsPerSample == 16 || bitsPerSample == 24 || bitsPerSample == 32);
+                var isFloat = audioFormat == 3 && bitsPerSample == 32;
+                if (!isPcm && !isFloat)
+                    throw new InvalidDataException($"Unsupported WAV encoding (format={audioFormat}, bits={bitsPerSample}) for {sourceLabel}.");
+                var bytesPerSample = bitsPerSample / 8;
+                if (channels < 1 || channels > 2 || sampleRate < 8000 || sampleRate > 192000 || pcmData == null || pcmData.Length < bytesPerSample)
                     throw new InvalidDataException("Unsupported or incomplete WAV format in " + sourceLabel + ".");
 
-                var sampleCount = pcmData.Length / 2;
+                var sampleCount = pcmData.Length / bytesPerSample;
                 var frameCount = sampleCount / channels;
                 if (frameCount <= 0)
                     throw new InvalidDataException("WAV has no audio frames in " + sourceLabel + ".");
@@ -1232,12 +1244,41 @@ namespace Dizzlow.ImpactCue
                     throw new InvalidDataException("Custom sound must be 10 seconds or shorter.");
 
                 var samples = new float[frameCount * channels];
-                for (var i = 0; i < samples.Length; i++)
+                if (isFloat)
                 {
-                    var lo = pcmData[i * 2];
-                    var hi = pcmData[i * 2 + 1];
-                    short value = (short)(lo | (hi << 8));
-                    samples[i] = value / 32768f;
+                    for (var i = 0; i < samples.Length; i++)
+                        samples[i] = Mathf.Clamp(BitConverter.ToSingle(pcmData, i * 4), -1f, 1f);
+                }
+                else if (bitsPerSample == 8)
+                {
+                    for (var i = 0; i < samples.Length; i++)
+                        samples[i] = (pcmData[i] - 128) / 128f;
+                }
+                else if (bitsPerSample == 16)
+                {
+                    for (var i = 0; i < samples.Length; i++)
+                    {
+                        var lo = pcmData[i * 2];
+                        var hi = pcmData[i * 2 + 1];
+                        short value = (short)(lo | (hi << 8));
+                        samples[i] = value / 32768f;
+                    }
+                }
+                else if (bitsPerSample == 24)
+                {
+                    for (var i = 0; i < samples.Length; i++)
+                    {
+                        var o = i * 3;
+                        int value = pcmData[o] | (pcmData[o + 1] << 8) | (pcmData[o + 2] << 16);
+                        if ((value & 0x800000) != 0)
+                            value |= unchecked((int)0xFF000000);
+                        samples[i] = value / 8388608f;
+                    }
+                }
+                else if (bitsPerSample == 32)
+                {
+                    for (var i = 0; i < samples.Length; i++)
+                        samples[i] = BitConverter.ToInt32(pcmData, i * 4) / 2147483648f;
                 }
 
                 var safeName = string.IsNullOrWhiteSpace(clipName) ? "ImpactCue_Custom" : clipName;

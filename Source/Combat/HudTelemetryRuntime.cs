@@ -3578,52 +3578,38 @@ namespace Dizzlow.ImpactCue
 
             try
             {
-                var controllerType = controller.GetType();
-                if (!ReachableMagazineMethods.TryGetValue(controllerType, out var method))
-                {
-                    // Resolve the declared Magazine return type even when no magazine is installed.
-                    var getter = typeof(Weapon).GetMethod("GetCurrentMagazine", AnyInstance, null, Type.EmptyTypes, null);
-                    if (getter != null && getter.ReturnType != typeof(void))
-                    {
-                        var candidates = GetCachedMethods(controllerType, "GetReachableItemsOfType", 1);
-                        for (var i = 0; i < candidates.Length; i++)
-                        {
-                            var candidate = candidates[i];
-                            if (!candidate.IsGenericMethodDefinition || candidate.GetGenericArguments().Length != 1)
-                                continue;
-                            var predicateType = candidate.GetParameters()[0].ParameterType;
-                            if (!predicateType.IsGenericType || predicateType.GetGenericTypeDefinition() != typeof(Predicate<>) ||
-                                predicateType.GetGenericArguments()[0] != candidate.GetGenericArguments()[0])
-                                continue;
-                            method = candidate.MakeGenericMethod(getter.ReturnType);
-                            break;
-                        }
-                    }
-                    ReachableMagazineMethods[controllerType] = method;
-                }
-
-                if (method == null)
-                    return;
-
-                // Reflection requires an explicit null Predicate<T> argument.
-                var reachable = method.Invoke(controller, ReachableMagazineArguments) as IEnumerable;
-                if (reachable == null)
-                    return;
-                foreach (var magazine in reachable)
-                {
-                    if (magazine != null)
-                        MagazineCandidates.Add(magazine);
-                }
-
                 if (!(_cachedMagazineSlot is Slot magazineSlot) || !(controller is ItemController itemController))
                     return;
+
+                var invController = controller as InventoryController;
+                if (invController == null && controller is Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase il2Ctrl)
+                    invController = il2Ctrl.TryCast<InventoryController>();
+                if (invController == null)
+                    return;
+
+                // Direct IL2CPP call: avoids Predicate<T> vs Il2CppSystem.Predicate<T> and
+                // IEnumerable vs Il2CppSystem.Collections.Generic.IEnumerable<T> reflection mismatches.
+                var reachable = invController.GetReachableItemsOfType<Magazine>((Il2CppSystem.Predicate<Magazine>)null);
+                if (reachable != null)
+                {
+                    var enumerator = reachable.GetEnumerator();
+                    while (enumerator != null && enumerator.MoveNext())
+                    {
+                        var mag = enumerator.Current;
+                        if (mag != null)
+                            MagazineCandidates.Add(mag);
+                    }
+                }
 
                 // Reuse the installed magazine already read by RefreshWeapon instead of fetching it again.
                 var installedMagazineId = installedMagazine != null ? installedMagazine.Id : null;
 
                 for (var i = 0; i < MagazineCandidates.Count; i++)
                 {
-                    if (!(MagazineCandidates[i] is Magazine magazine))
+                    var magazine = MagazineCandidates[i] as Magazine;
+                    if (magazine == null && MagazineCandidates[i] is Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase il2Obj)
+                        magazine = il2Obj.TryCast<Magazine>();
+                    if (magazine == null)
                         continue;
 
                     if (installedMagazine != null &&
@@ -3925,7 +3911,7 @@ namespace Dizzlow.ImpactCue
                     if (captureAmmoFallback)
                         InventorySummaryItems.Add(item);
 
-                    var typeName = item.GetType().Name ?? string.Empty;
+                    var typeName = item.GetIl2CppType()?.Name ?? item.GetType().Name ?? string.Empty;
                     var isMagazine = typeName.IndexOf("Magazine", StringComparison.OrdinalIgnoreCase) >= 0;
                     var isLooseAmmo = typeName.IndexOf("Ammo", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                       typeName.IndexOf("Cartridge", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -4001,7 +3987,7 @@ namespace Dizzlow.ImpactCue
                 return 0;
 
             var equipment = ReadMember(inventory, "Equipment");
-            var equippedItems = TryInvokeNoArgs(equipment, "GetAllItems") as IEnumerable;
+            var equippedItems = ToManagedEnumerable(TryInvokeNoArgs(equipment, "GetAllItems"));
             var total = equippedItems != null
                 ? CountAmmoInItems(equippedItems, installedMagazine, normalizedCaliber, out looseAmmo)
                 : 0;
@@ -4132,8 +4118,8 @@ namespace Dizzlow.ImpactCue
                 ammo = TryInvokeNoArgs(cartridges, "GetFirstItem", "GetFirstAmmo", "Peek");
                 if (ammo == null)
                 {
-                    var all = TryInvokeNoArgs(cartridges, "GetAllItems") as IEnumerable ??
-                              ReadMember(cartridges, "Items") as IEnumerable;
+                    var all = ToManagedEnumerable(TryInvokeNoArgs(cartridges, "GetAllItems")) ??
+                              ToManagedEnumerable(ReadMember(cartridges, "Items"));
                     if (all != null)
                         foreach (var round in all)
                         {
@@ -4146,6 +4132,46 @@ namespace Dizzlow.ImpactCue
             }
             var caliber = ResolveCaliber(ammo);
             return !string.IsNullOrWhiteSpace(caliber) ? caliber : ResolveCaliber(magazine);
+        }
+
+        private static IEnumerable ToManagedEnumerable(object source)
+        {
+            if (source == null)
+                return null;
+            if (source is IEnumerable managed)
+                return managed;
+
+            try
+            {
+                if (source is Il2CppSystem.Collections.Generic.IEnumerable<Item> il2Items)
+                {
+                    var list = new List<Item>();
+                    var e = il2Items.GetEnumerator();
+                    while (e != null && e.MoveNext())
+                    {
+                        if (e.Current != null)
+                            list.Add(e.Current);
+                    }
+                    return list;
+                }
+
+                if (source is Il2CppSystem.Collections.IEnumerable il2Enum)
+                {
+                    var list = new List<object>();
+                    var e = il2Enum.GetEnumerator();
+                    while (e != null && e.MoveNext())
+                    {
+                        if (e.Current != null)
+                            list.Add(e.Current);
+                    }
+                    return list;
+                }
+            }
+            catch
+            {
+            }
+
+            return null;
         }
 
         private static string ResolveCarriedAmmoCaliber(object weapon, object installedMagazine)
