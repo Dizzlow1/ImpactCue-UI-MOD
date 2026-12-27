@@ -1,6 +1,6 @@
 {
   "_meta.language": "Türkçe",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "Anahtarlar kararlı Yapılandırma Bölümü|Anahtar tanımlayıcılarıdır. Yalnızca değerleri düzenleyin.",
   "01. General|HUD Opacity|name": "HUD Opaklığı",
   "01. General|HUD Opacity|description": "Tüm ImpactCue HUD öğelerine uygulanan genel opaklık.",

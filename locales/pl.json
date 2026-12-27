@@ -1,6 +1,6 @@
 {
   "_meta.language": "Polski",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "Klucze są stałymi identyfikatorami w formacie Sekcja konfiguracji|Klucz. Edytuj tylko wartości.",
   "01. General|HUD Opacity|name": "Przezroczystość HUD",
   "01. General|HUD Opacity|description": "Globalna przezroczystość stosowana do wszystkich elementów HUD ImpactCue.",

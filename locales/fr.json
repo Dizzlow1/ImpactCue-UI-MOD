@@ -1,6 +1,6 @@
 {
   "_meta.language": "Français",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "Les clés sont des identifiants stables au format Section de config|Clé. Modifiez uniquement les valeurs.",
   "01. General|HUD Opacity|name": "Opacité du HUD",
   "01. General|HUD Opacity|description": "Opacité globale appliquée à tous les éléments du HUD ImpactCue.",

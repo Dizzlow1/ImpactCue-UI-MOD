@@ -1,6 +1,6 @@
 {
   "_meta.language": "Українська",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "Ключі — стабільні ідентифікатори у форматі Розділ конфігурації|Ключ. Редагуйте лише значення.",
   "01. General|HUD Opacity|name": "Прозорість HUD",
   "01. General|HUD Opacity|description": "Загальна прозорість для всіх елементів HUD ImpactCue.",

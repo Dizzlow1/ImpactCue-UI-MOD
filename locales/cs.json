@@ -1,6 +1,6 @@
 {
   "_meta.language": "Čeština",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "Klíče jsou stabilní identifikátory ve formátu Sekce konfigurace|Klíč. Upravujte pouze hodnoty.",
   "01. General|HUD Opacity|name": "Krytí HUD",
   "01. General|HUD Opacity|description": "Globální krytí použité na všechny prvky HUD ImpactCue.",

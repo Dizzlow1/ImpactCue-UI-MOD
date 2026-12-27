@@ -14,9 +14,9 @@ namespace Dizzlow.ImpactCue
             "Item", "Weapon", "TemplateItem", "CurrentWeapon", "RootItem"
         };
         private static readonly string[] WeaponTemplateIdMemberNames =
-            { "TemplateId", "TemplateID", "templateId", "templateID", "Tpl", "_tpl" };
+            { "StringTemplateId", "TemplateId", "TemplateID", "templateId", "templateID", "Tpl", "_tpl" };
         private static readonly string[] TemplateObjectIdMemberNames =
-            { "_id", "Id", "ID", "TemplateId", "TemplateID", "templateId" };
+            { "StringId", "_id", "Id", "ID", "TemplateId", "TemplateID", "templateId" };
 
         private static object _cachedWeaponIdentitySource;
         private static string _cachedWeaponIdentityName;

@@ -5,7 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$version = '2.0.4'
+$version = '2.0.5'
 $name = "ImpactCue-UI-MOD-$version"
 $root = $PSScriptRoot
 $target = [IO.Path]::GetFullPath($Destination)

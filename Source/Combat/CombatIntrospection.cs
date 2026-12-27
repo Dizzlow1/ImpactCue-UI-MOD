@@ -9,6 +9,7 @@ namespace Dizzlow.ImpactCue
 {
     internal static partial class CombatIntrospection
     {
+        private const int MaxActorDepth = 5;
         private const BindingFlags AnyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private static readonly string[] AimingStateMembers = { "IsAiming", "Aiming", "IsScoped", "IsInScope" };
         private static readonly string[] ScopedStateMembers = { "IsScoped", "IsInScope", "Scoped", "InScope" };
@@ -42,20 +43,23 @@ namespace Dizzlow.ImpactCue
                    type.GetProperty("iPlayer", AnyInstance) != null;
         }
 
-        internal static bool IsLocalActor(object value)
-        {
-            if (value == null)
-                return false;
+        internal static bool IsLocalActor(object value) => IsLocalActorCore(value, 0);
 
-            if (value is Player player)
-            {
-                if (player.IsYourPlayer)
-                    _cachedLocalPlayer = player;
-                return player.IsYourPlayer;
-            }
+        private static bool IsLocalActorCore(object value, int depth, object parent = null)
+        {
+            if (depth > MaxActorDepth || RuntimeValue.IsMissing(value))
+                return false;
 
             try
             {
+                if (value is Player player)
+                {
+                    if (!player.IsYourPlayer)
+                        return false;
+                    _cachedLocalPlayer = player;
+                    return true;
+                }
+
                 if (value is IPlayer actor) return actor.IsYourPlayer;
                 if (value is IObserverToPlayerBridge bridge) return bridge.iPlayer?.IsYourPlayer == true;
                 var localFlag = ReadMember(value, "IsYourPlayer");
@@ -63,8 +67,8 @@ namespace Dizzlow.ImpactCue
                     return isLocal;
 
                 var inner = ReadMember(value, "iPlayer");
-                if (inner != null && !ReferenceEquals(inner, value))
-                    return IsLocalActor(inner);
+                if (inner != null && !ReferenceEquals(inner, value) && !ReferenceEquals(inner, parent))
+                    return IsLocalActorCore(inner, depth + 1, value);
             }
             catch
             {
@@ -139,17 +143,19 @@ namespace Dizzlow.ImpactCue
             return false;
         }
 
-        internal static string GetActorName(object actor)
+        internal static string GetActorName(object actor) => GetActorNameCore(actor, 0);
+
+        private static string GetActorNameCore(object actor, int depth, object parent = null)
         {
-            if (actor == null)
+            if (depth > MaxActorDepth || RuntimeValue.IsMissing(actor))
                 return string.Empty;
 
             try
             {
                 var inner = ReadMember(actor, "iPlayer");
-                if (inner != null && !ReferenceEquals(inner, actor))
+                if (inner != null && !ReferenceEquals(inner, actor) && !ReferenceEquals(inner, parent))
                 {
-                    var innerName = GetActorName(inner);
+                    var innerName = GetActorNameCore(inner, depth + 1, actor);
                     if (!string.IsNullOrWhiteSpace(innerName))
                         return innerName;
                 }
@@ -167,7 +173,7 @@ namespace Dizzlow.ImpactCue
             if (!string.IsNullOrWhiteSpace(direct))
                 return direct;
 
-            if (IsLocalActor(actor))
+            if (IsLocalActorCore(actor, depth, parent))
                 return "YOU";
 
             return actor.GetType().Name;
@@ -178,17 +184,19 @@ namespace Dizzlow.ImpactCue
             return GetIdentity(actor).Faction;
         }
 
-        internal static CombatIdentity GetIdentity(object actor)
+        internal static CombatIdentity GetIdentity(object actor) => GetIdentityCore(actor, 0);
+
+        private static CombatIdentity GetIdentityCore(object actor, int depth, object parent = null)
         {
-            if (actor == null)
+            if (depth > MaxActorDepth || RuntimeValue.IsMissing(actor))
                 return new CombatIdentity();
 
             try
             {
                 var inner = ReadMember(actor, "iPlayer");
-                if (inner != null && !ReferenceEquals(inner, actor))
+                if (inner != null && !ReferenceEquals(inner, actor) && !ReferenceEquals(inner, parent))
                 {
-                    var innerIdentity = GetIdentity(inner);
+                    var innerIdentity = GetIdentityCore(inner, depth + 1, actor);
                     if (innerIdentity.Faction != ImpactFaction.Unknown || innerIdentity.Boss != ImpactBoss.None)
                         return innerIdentity;
                 }
@@ -197,7 +205,7 @@ namespace Dizzlow.ImpactCue
                 var info = ReadMember(profile, "Info");
                 var settings = ReadMember(info, "Settings");
                 var roleObject = ReadMember(settings, "Role");
-                var roleName = roleObject?.ToString() ?? ReadText(settings, "Role");
+                var roleName = RuntimeValue.Text(roleObject);
                 var roleValue = TryGetRoleValue(roleObject);
                 var role = NormalizeFactionToken(roleName);
 
@@ -206,10 +214,10 @@ namespace Dizzlow.ImpactCue
                     side = ReadText(profile, "Side", "Faction");
                 var normalizedSide = NormalizeFactionToken(side);
 
-                var actorName = NormalizeFactionToken(GetActorName(actor));
+                var actorName = NormalizeFactionToken(GetActorNameCore(actor, depth, parent));
                 var boss = ClassifyBoss(role, roleValue, actorName);
 
-                var isLocalPlayer = IsLocalActor(actor);
+                var isLocalPlayer = IsLocalActorCore(actor, depth, parent);
                 var faction = isLocalPlayer
                     ? ClassifyLocalPlayerFaction(normalizedSide, role, roleValue, boss)
                     : ClassifyFaction(role, roleValue, normalizedSide, boss);
@@ -243,7 +251,7 @@ namespace Dizzlow.ImpactCue
 
         internal static void CacheLocalPlayer(Player player)
         {
-            if (player != null && player.IsYourPlayer)
+            if (!RuntimeValue.IsMissing(player) && player != null && player.IsYourPlayer)
                 _cachedLocalPlayer = player;
         }
 
@@ -260,8 +268,10 @@ namespace Dizzlow.ImpactCue
         {
             try
             {
-                if (_cachedLocalPlayer != null && _cachedLocalPlayer.IsYourPlayer)
-                    return _cachedLocalPlayer;
+                var cached = _cachedLocalPlayer;
+                if (!RuntimeValue.IsMissing(cached) && cached != null && cached.IsYourPlayer)
+                    return cached;
+                _cachedLocalPlayer = null;
 
                 try
                 {
@@ -677,7 +687,7 @@ namespace Dizzlow.ImpactCue
 
         private static object ReadMember(object instance, string name)
         {
-            if (instance == null || string.IsNullOrEmpty(name))
+            if (RuntimeValue.IsMissing(instance) || string.IsNullOrEmpty(name))
                 return null;
 
             try
@@ -722,7 +732,7 @@ namespace Dizzlow.ImpactCue
                 if (value == null)
                     return string.Empty;
 
-                var text = value.ToString();
+                var text = RuntimeValue.Text(value);
                 return !string.IsNullOrWhiteSpace(text) ? text : string.Empty;
             }
             catch
@@ -744,21 +754,10 @@ namespace Dizzlow.ImpactCue
 
             foreach (var name in names)
             {
-                try
-                {
-                    var value = ReadMember(instance, name);
-                    if (value != null)
-                    {
-                        var text = value.ToString();
-                        if (!string.IsNullOrWhiteSpace(text))
-                            return text;
-                    }
-                }
-                catch
-                {
-                }
+                var text = ReadText(instance, name);
+                if (!string.IsNullOrWhiteSpace(text))
+                    return text;
             }
-
             return string.Empty;
         }
 

@@ -370,7 +370,7 @@ namespace Dizzlow.ImpactCue
 
         private static object ReadMember(object instance, string name)
         {
-            if (instance == null || string.IsNullOrEmpty(name))
+            if (RuntimeValue.IsMissing(instance) || string.IsNullOrEmpty(name))
                 return null;
 
             try
@@ -400,7 +400,7 @@ namespace Dizzlow.ImpactCue
                 if (value == null)
                     continue;
 
-                var text = value.ToString();
+                var text = RuntimeValue.Text(value);
                 if (!string.IsNullOrWhiteSpace(text))
                     return text;
             }
@@ -410,7 +410,7 @@ namespace Dizzlow.ImpactCue
 
         private static string FindNestedDestination(object instance, int depth)
         {
-            if (instance == null || depth > 2 || instance is string)
+            if (depth > 2 || instance is string || RuntimeValue.IsMissing(instance))
                 return null;
 
             try
@@ -423,7 +423,8 @@ namespace Dizzlow.ImpactCue
                 for (var i = 0; i < fields.Length && i < 64; i++)
                 {
                     var field = fields[i];
-                    if (field == null)
+                    if (field == null || (!IsDestinationMemberName(field.Name) &&
+                        !(depth < 2 && ShouldInspectNestedTransitMember(field.Name))))
                         continue;
 
                     object value;
@@ -435,7 +436,7 @@ namespace Dizzlow.ImpactCue
 
                     if (IsDestinationMemberName(field.Name))
                     {
-                        var text = value.ToString();
+                        var text = RuntimeValue.Text(value);
                         if (!string.IsNullOrWhiteSpace(text))
                             return text;
                     }
@@ -468,7 +469,7 @@ namespace Dizzlow.ImpactCue
 
                     if (IsDestinationMemberName(property.Name))
                     {
-                        var text = value.ToString();
+                        var text = RuntimeValue.Text(value);
                         if (!string.IsNullOrWhiteSpace(text))
                             return text;
                     }

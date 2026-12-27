@@ -1,6 +1,6 @@
 {
   "_meta.language": "简体中文",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "键为稳定的“配置分区|键”标识符。仅编辑值。",
   "01. General|HUD Opacity|name": "HUD 不透明度",
   "01. General|HUD Opacity|description": "应用于所有 ImpactCue HUD 元素的全局不透明度。",

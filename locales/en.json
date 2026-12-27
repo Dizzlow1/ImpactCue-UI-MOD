@@ -1,6 +1,6 @@
 {
   "_meta.language": "English",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "Keys are stable Config Section|Key identifiers. Edit values only.",
   "01. General|HUD Opacity|name": "Overall HUD opacity",
   "01. General|HUD Opacity|description": "Lower values make all HUD elements more transparent.",

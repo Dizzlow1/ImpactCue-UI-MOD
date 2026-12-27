@@ -1,6 +1,6 @@
 {
   "_meta.language": "Español",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "Las claves son identificadores estables con formato Sección de configuración|Clave. Edita solo los valores.",
   "01. General|HUD Opacity|name": "Opacidad del HUD",
   "01. General|HUD Opacity|description": "Opacidad global aplicada a todos los elementos del HUD de ImpactCue.",

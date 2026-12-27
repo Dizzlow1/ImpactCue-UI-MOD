@@ -1,6 +1,6 @@
 {
   "_meta.language": "日本語",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "設定名は全項目を翻訳済みです。未翻訳の説明文はen.jsonへフォールバックします。",
   "01. General|HUD Opacity|name": "HUD全体の不透明度",
   "01. General|HUD Opacity|description": "値を下げるとすべてのHUDが透けます。",

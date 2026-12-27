@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Threading;
 using Comfort.Common;
 using EFT;
 using EFT.Ballistics;
@@ -27,6 +28,7 @@ namespace Dizzlow.ImpactCue
         private const BindingFlags AnyStatic = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
         private static Assembly _fikaAssembly;
+        private static Assembly _pendingAssembly;
         private static Type _observedPlayerType;
         private static Type _fikaPlayerType;
         private static PropertyInfo _downedProperty;
@@ -101,6 +103,7 @@ namespace Dizzlow.ImpactCue
                 _assemblyLoadSubscribed = false;
             }
 
+            Interlocked.Exchange(ref _pendingAssembly, null);
             _fikaAssembly = null;
             _observedPlayerType = null;
             _fikaPlayerType = null;
@@ -138,7 +141,13 @@ namespace Dizzlow.ImpactCue
         internal static void Update()
         {
             if (!_patchesApplied)
-                return;
+            {
+                if (!_initialized || Volatile.Read(ref _pendingAssembly) == null)
+                    return;
+                var loaded = Interlocked.Exchange(ref _pendingAssembly, null);
+                if (loaded == null || !TryPatchFikaAssembly(loaded))
+                    return;
+            }
 
             var now = Time.realtimeSinceStartup;
 
@@ -195,7 +204,7 @@ namespace Dizzlow.ImpactCue
             if (assembly == null || !IsFikaAssembly(assembly))
                 return;
 
-            TryPatchFikaAssembly(assembly);
+            Interlocked.Exchange(ref _pendingAssembly, assembly);
         }
 
         private static bool TryFindAndPatchFika()
@@ -599,19 +608,19 @@ namespace Dizzlow.ImpactCue
 
         private static string ReadMemberText(object source, string memberName)
         {
-            if (source == null || string.IsNullOrWhiteSpace(memberName))
+            if (RuntimeValue.IsMissing(source) || string.IsNullOrWhiteSpace(memberName))
                 return string.Empty;
 
             try
             {
                 var type = source.GetType();
                 var property = type.GetProperty(memberName, AnyInstance);
-                if (property != null)
-                    return property.GetValue(source, null)?.ToString() ?? string.Empty;
+                if (property != null && property.GetIndexParameters().Length == 0)
+                    return RuntimeValue.Text(property.GetValue(source, null));
 
                 var field = type.GetField(memberName, AnyInstance);
                 if (field != null)
-                    return field.GetValue(source)?.ToString() ?? string.Empty;
+                    return RuntimeValue.Text(field.GetValue(source));
             }
             catch { }
 

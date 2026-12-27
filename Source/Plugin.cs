@@ -12,7 +12,7 @@ namespace Dizzlow.ImpactCue
     {
         public const string PluginGuid = "com.dizzlow.impactcue";
         public const string PluginName = "ImpactCue-UI-MOD";
-        public const string PluginVersion = "2.0.4";
+        public const string PluginVersion = "2.0.5";
 
         internal new static ManualLogSource Log;
         private ManualLogSource Logger => base.Log;

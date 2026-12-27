@@ -595,8 +595,13 @@ namespace Dizzlow.ImpactCue
             return x;
         }
 
-        private readonly record struct FeedActorIcon(Texture2D Texture, bool Boss = false, bool Own = false,
-            NativeLevelIcon Native = null);
+        private readonly struct FeedActorIcon(Texture2D texture, bool boss = false, bool own = false, NativeLevelIcon native = null)
+        {
+            internal readonly Texture2D Texture = texture;
+            internal readonly bool Boss = boss;
+            internal readonly bool Own = own;
+            internal readonly NativeLevelIcon Native = native;
+        }
 
         private static FeedActorIcon ResolveEntryIcon(KillFeedEntry entry, bool killerSide)
         {
@@ -613,14 +618,14 @@ namespace Dizzlow.ImpactCue
             if (localKill && Plugin.OwnKillLogoEnabled != null && Plugin.OwnKillLogoEnabled.Value)
             {
                 var ownLogo = OwnKillLogoManager.GetConfiguredTexture();
-                if (ownLogo != null) return new(ownLogo, Own: true);
+                if (ownLogo != null) return new(ownLogo, own: true);
             }
             if (level > 0 && Plugin.LevelIcons.Value)
             {
                 var custom = CustomFactionIconManager.LevelIcon(level);
                 if (custom != null) return new(custom);
                 var native = NativeLevelIcon.Get(level);
-                if (native != null) return new(native.Texture, Native: native);
+                if (native != null) return new(native.Texture, native: native);
             }
             if (Plugin.TextFaction.Value) return default;
             var showFaction = Plugin.ShowFactionIcon != null && Plugin.ShowFactionIcon.Value;
@@ -630,12 +635,12 @@ namespace Dizzlow.ImpactCue
             if (customBossVisual ? showBoss : showFaction)
             {
                 var customIcon = CustomFactionIconManager.GetConfiguredTexture(customKind);
-                if (customIcon != null) return new(customIcon, Boss: customBossVisual);
+                if (customIcon != null) return new(customIcon, boss: customBossVisual);
             }
             if (showBoss && boss != ImpactBoss.None)
             {
                 var bossIcon = ResolveBossIdentityIcon(boss, faction);
-                if (bossIcon != null) return new(bossIcon, Boss: true);
+                if (bossIcon != null) return new(bossIcon, boss: true);
             }
             return showFaction ? new(ResolveFactionIdentityIcon(faction, boss, assetHint)) : default;
         }

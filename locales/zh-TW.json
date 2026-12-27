@@ -1,6 +1,6 @@
 {
   "_meta.language": "繁體中文",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "鍵值為固定的「設定區段|鍵」識別碼。僅編輯值。",
   "01. General|HUD Opacity|name": "HUD 不透明度",
   "01. General|HUD Opacity|description": "套用至所有 ImpactCue HUD 元素的全域不透明度。",

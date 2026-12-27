@@ -207,11 +207,14 @@ namespace Dizzlow.ImpactCue
         private static Player _raidPlayer;
         private static GameWorld _raidWorld;
         private static T AsItem<T>(object value) where T : Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase =>
-            value as T ?? (value as Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase)?.TryCast<T>();
+            value is Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase { WasCollected: false } live
+                ? live as T ?? live.TryCast<T>()
+                : null;
 
         internal static bool SameItem(object a, object b) =>
             ReferenceEquals(a, b) || (a is Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase left &&
-                b is Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase right && left.Pointer == right.Pointer);
+                b is Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase right &&
+                !left.WasCollected && !right.WasCollected && left.Pointer == right.Pointer);
 
         private static Weapon _cachedWeapon;
         private static object _cachedMagazineSlot;
@@ -261,10 +264,10 @@ namespace Dizzlow.ImpactCue
         private const float StartupQuestConvergenceSeconds = 3.0f;
         private const float StartupQuestRuntimeProbeInterval = 0.20f;
         private static readonly HashSet<string> MarkerKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private static readonly HashSet<object> EligibleExfils = new HashSet<object>();
+        private static readonly HashSet<object> EligibleExfils = new HashSet<object>(ReferenceEqualityComparer.Instance);
         private static readonly HashSet<string> EligibleExfilNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly List<Component> BlockingRaidUiComponents = new List<Component>(8);
-        private static readonly Dictionary<Component, CanvasGroup> BlockingRaidUiCanvasGroups = new Dictionary<Component, CanvasGroup>();
+        private static readonly Dictionary<Component, CanvasGroup> BlockingRaidUiCanvasGroups = new Dictionary<Component, CanvasGroup>(ReferenceEqualityComparer.Instance);
         private static readonly Il2CppSystem.Collections.Generic.List<MonoBehaviour> BlockingRaidUiScratch = new(64);
         private static readonly List<Component> PreDeployUiComponents = new List<Component>(8);
         private static readonly Il2CppSystem.Collections.Generic.List<MonoBehaviour> PreDeployUiScratch = new(96);
@@ -331,7 +334,7 @@ namespace Dizzlow.ImpactCue
         private static readonly List<object> ExfilPointsScratch = new List<object>(32);
         private static readonly List<object> TransitNearbyExfilScratch = new List<object>(32);
         private static readonly List<object> TransitPointsScratch = new List<object>(32);
-        private static readonly HashSet<object> TransitRuntimeSeen = new HashSet<object>();
+        private static readonly HashSet<object> TransitRuntimeSeen = new HashSet<object>(ReferenceEqualityComparer.Instance);
         private static readonly List<object> QuestScratch = new List<object>(64);
         private static readonly List<QuestStatusData> NativeQuestScratch = new List<QuestStatusData>(64);
         private static readonly List<object> QuestFingerprintScratch = new List<object>(64);
@@ -339,7 +342,7 @@ namespace Dizzlow.ImpactCue
         private static readonly HashSet<string> CompletedConditionScratch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> QuestTargetScratch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> QuestLocationScratch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private static readonly HashSet<object> QuestLocationObjectScratch = new HashSet<object>();
+        private static readonly HashSet<object> QuestLocationObjectScratch = new HashSet<object>(ReferenceEqualityComparer.Instance);
         private static object _cachedLiveQuestCollection;
         private static float _nextLiveQuestCollectionProbe;
         private static float _nextQuestFingerprintProbe;
@@ -3092,17 +3095,20 @@ namespace Dizzlow.ImpactCue
         {
             try
             {
+                Player.AbstractHandsController hands = null;
                 object heldItem = null;
                 try
                 {
-                    heldItem = player.HandsController != null ? player.HandsController.Item : null;
+                    hands = player.HandsController;
+                    if (!RuntimeValue.IsMissing(hands))
+                        heldItem = hands.Item;
                 }
                 catch
                 {
                     heldItem = null;
                 }
 
-                RefreshHeldGrenadeLabel(heldItem);
+                heldItem = RefreshHeldGrenadeLabel(heldItem);
                 RefreshCurrentHeldItemIdentity(heldItem);
 
                 if (AsItem<Weapon>(heldItem) is not { } weapon)
@@ -3142,7 +3148,7 @@ namespace Dizzlow.ImpactCue
 
                 try
                 {
-                    var firearm = player.HandsController?.TryCast<Player.FirearmController>();
+                    var firearm = AsItem<Player.FirearmController>(hands);
                     if (firearm != null && firearm.IsInLauncherMode())
                     {
                         var launcher = weapon.GetUnderbarrelWeapon();
@@ -3252,11 +3258,12 @@ namespace Dizzlow.ImpactCue
 
                 if (!usingUnderbarrel)
                 {
-                    var fireModeHash = weapon.SelectedFireMode.GetHashCode();
+                    var fireMode = weapon.SelectedFireMode;
+                    var fireModeHash = fireMode.GetHashCode();
                     if (weaponChanged || ammoSourceChanged || fireModeHash != _cachedFireModeHash)
                     {
                         _cachedFireModeHash = fireModeHash;
-                        Snapshot.FireMode = CleanFireMode(weapon.SelectedFireMode.ToString());
+                        Snapshot.FireMode = CleanFireMode(fireMode.ToString());
                     }
                 }
 
@@ -3499,7 +3506,7 @@ namespace Dizzlow.ImpactCue
             {
                 foreach (var item in inventory.GetPlayerItems(EPlayerItems.Equipment))
                 {
-                    if (item == null)
+                    if (RuntimeValue.IsMissing(item))
                         continue;
                     try
                     {
@@ -3669,30 +3676,23 @@ namespace Dizzlow.ImpactCue
             return value >= 0f && value < 250f ? value : 0f;
         }
 
-        private static void RefreshHeldGrenadeLabel(object handsItem)
+        private static object RefreshHeldGrenadeLabel(object handsItem)
         {
+            if (RuntimeValue.IsMissing(handsItem))
+                handsItem = null;
             if (SameItem(_cachedHandsItem, handsItem))
-                return;
+                return handsItem;
 
             _cachedHandsItem = handsItem;
-            if (handsItem == null)
-            {
-                Snapshot.GrenadeLabel = string.Empty;
-                Snapshot.GrenadeIconKind = GrenadeHudIconKind.Frag;
-                return;
-            }
+            Snapshot.GrenadeLabel = string.Empty;
+            Snapshot.GrenadeIconKind = GrenadeHudIconKind.Frag;
 
-            var typeName = handsItem.GetType().Name ?? string.Empty;
-            if (IsThrowableGrenadeItem(handsItem, typeName))
+            if (AsItem<ThrowWeap>(handsItem) is { } grenade)
             {
-                Snapshot.GrenadeLabel = ResolveGrenadeHudLabel(handsItem);
-                Snapshot.GrenadeIconKind = ResolveGrenadeHudIconKind(handsItem);
+                Snapshot.GrenadeLabel = ResolveGrenadeHudLabel(grenade);
+                Snapshot.GrenadeIconKind = ResolveGrenadeHudIconKind(grenade);
             }
-            else
-            {
-                Snapshot.GrenadeLabel = string.Empty;
-                Snapshot.GrenadeIconKind = GrenadeHudIconKind.Frag;
-            }
+            return handsItem;
         }
 
         private static GrenadeHudIconKind ResolveGrenadeHudIconKind(object item)
@@ -3703,10 +3703,14 @@ namespace Dizzlow.ImpactCue
             try
             {
                 var template = ReadMember(item, "Template");
+                if (AsItem<ThrowWeapTemplate>(template) is { } throwable &&
+                    throwable.ThrowType is ThrowWeapType.smoke_grenade or ThrowWeapType.gas_grenade)
+                    return GrenadeHudIconKind.SmokeGas;
+
                 var parts = new[]
                 {
-                    ReadStringMember(item, "Name", "ShortName", "LocalizedName", "LocalizedShortName", "TemplateId", "TemplateID", "Tpl"),
-                    ReadStringMember(template, "Name", "ShortName", "_name", "TemplateId", "TemplateID", "_id", "Id"),
+                    ReadStringMember(item, "Name", "ShortName", "LocalizedName", "LocalizedShortName", "StringTemplateId", "TemplateId", "TemplateID", "Tpl"),
+                    ReadStringMember(template, "Name", "ShortName", "_name", "StringId", "TemplateId", "TemplateID", "_id", "Id"),
                     ReadStringMember(template, "GrenadeType", "grenadeType", "Type", "type", "weapClass", "WeaponClass"),
                     ReadStringMember(ReadMember(template, "Prefab"), "Path", "path", "Name", "name")
                 };
@@ -3787,27 +3791,6 @@ namespace Dizzlow.ImpactCue
             if (clean == "F1" || clean.StartsWith("F1GRENADE", StringComparison.Ordinal)) return "F1";
 
             return clean.Length <= 4 ? clean : clean.Substring(0, 4);
-        }
-
-        private static bool IsThrowableGrenadeItem(object item, string typeName)
-        {
-            if (item == null)
-                return false;
-
-            try
-            {
-                if (typeName.IndexOf("Grenade", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    typeName.IndexOf("Throwable", StringComparison.OrdinalIgnoreCase) >= 0)
-                    return true;
-
-                var template = ReadMember(item, "Template");
-                var parentId = ReadStringMember(template, "_parent", "ParentId", "Parent");
-                return string.Equals(parentId, "543be6564bdc2df4348b4568", StringComparison.OrdinalIgnoreCase);
-            }
-            catch
-            {
-                return false;
-            }
         }
 
         private static bool IsScavPlayer(Player player)
@@ -4283,7 +4266,7 @@ namespace Dizzlow.ImpactCue
                         continue;
 
                     var status = ReadMember(point, "Status");
-                    var statusText = status != null ? status.ToString() : string.Empty;
+                    var statusText = RuntimeValue.Text(status);
 
                     if (!TryGetPosition(point, out var position))
                         continue;
@@ -5204,7 +5187,7 @@ namespace Dizzlow.ImpactCue
                     try { value = property.GetValue(instance, null); }
                     catch { continue; }
 
-                    var destination = InferTransitDestinationFromText(value != null ? value.ToString() : string.Empty);
+                    var destination = InferTransitDestinationFromText(RuntimeValue.Text(value));
                     if (!string.IsNullOrWhiteSpace(destination))
                         return destination;
                 }
@@ -5225,7 +5208,7 @@ namespace Dizzlow.ImpactCue
                     try { value = field.GetValue(instance); }
                     catch { continue; }
 
-                    var destination = InferTransitDestinationFromText(value != null ? value.ToString() : string.Empty);
+                    var destination = InferTransitDestinationFromText(RuntimeValue.Text(value));
                     if (!string.IsNullOrWhiteSpace(destination))
                         return destination;
                 }
@@ -5547,17 +5530,7 @@ namespace Dizzlow.ImpactCue
             if (!string.IsNullOrWhiteSpace(nested))
                 return nested.Trim();
 
-            try
-            {
-                var rendered = value.ToString();
-                var type = value.GetType();
-                if (!string.IsNullOrWhiteSpace(rendered) &&
-                    !string.Equals(rendered, type.Name, StringComparison.Ordinal) &&
-                    !string.Equals(rendered, type.FullName, StringComparison.Ordinal))
-                    return rendered.Trim();
-            }
-            catch { }
-            return string.Empty;
+            return RuntimeValue.Text(value).Trim();
         }
 
         private static bool IsInvalidTransitDestinationText(string value)
@@ -5591,7 +5564,7 @@ namespace Dizzlow.ImpactCue
                 return false;
 
             var status = ReadMember(point, "Status") ?? ReadMember(source, "Status") ?? ReadMember(settings, "Status");
-            var statusText = status != null ? status.ToString() : string.Empty;
+            var statusText = RuntimeValue.Text(status);
             if (statusText.IndexOf("Closed", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 statusText.IndexOf("Disabled", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 statusText.IndexOf("Unavailable", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -5783,7 +5756,7 @@ namespace Dizzlow.ImpactCue
             if (roots == null || roots.Length == 0)
                 return string.Empty;
 
-            var visited = new HashSet<object>();
+            var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
             var inspected = 0;
 
             for (var i = 0; i < roots.Length; i++)
@@ -5801,7 +5774,7 @@ namespace Dizzlow.ImpactCue
         private static string SearchTransitDestinationGraph(object value, int depth,
             HashSet<object> visited, ref int inspected)
         {
-            if (value == null || depth > 3 || inspected >= 192)
+            if (depth > 3 || inspected >= 192 || RuntimeValue.IsMissing(value))
                 return string.Empty;
 
             if (value is string text)
@@ -5809,7 +5782,7 @@ namespace Dizzlow.ImpactCue
 
             var type = value.GetType();
             if (type.IsEnum)
-                return InferTransitDestinationFromText(value.ToString());
+                return InferTransitDestinationFromText(RuntimeValue.Text(value));
             if (type.IsPrimitive || type == typeof(decimal))
                 return string.Empty;
 
@@ -6091,7 +6064,7 @@ namespace Dizzlow.ImpactCue
             AddTransitLookupIds(source, ids);
 
             var best = new TransitMetadataMatch { Score = int.MinValue };
-            var visited = new HashSet<object>();
+            var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
             var inspected = 0;
 
             var world = _raidWorld;
@@ -6730,7 +6703,7 @@ namespace Dizzlow.ImpactCue
                     activeCount++;
                     var questId = ReadStringMember(quest, "Qid", "qid", "QuestId", "QuestID", "Id", "_id");
                     var questHash = questId != null ? StringComparer.Ordinal.GetHashCode(questId) : 0;
-                    questHash = questHash * 31 + (status != null ? status.GetHashCode() : 0);
+                    questHash = questHash * 31 + RuntimeValue.Fingerprint(status);
 
                     var completed =
                         ReadMember(quest, "CompletedConditions") ??
@@ -6759,7 +6732,7 @@ namespace Dizzlow.ImpactCue
         private static int FingerprintCompletedConditions(object completed)
         {
             if (completed == null || completed is string || !(completed is IEnumerable enumerable))
-                return completed != null ? completed.GetHashCode() : 0;
+                return RuntimeValue.Fingerprint(completed);
 
             unchecked
             {
@@ -6770,9 +6743,7 @@ namespace Dizzlow.ImpactCue
                     if (item == null)
                         continue;
 
-                    var itemHash = item is string text
-                        ? StringComparer.Ordinal.GetHashCode(text)
-                        : item.GetHashCode();
+                    var itemHash = RuntimeValue.Fingerprint(item);
 
                     aggregate ^= (itemHash * 397) ^ (itemHash >> 7);
                     if (++count >= 128)
@@ -7552,7 +7523,7 @@ namespace Dizzlow.ImpactCue
                     }
                 }
 
-                var text = status as string ?? status.ToString();
+                var text = RuntimeValue.Text(status);
                 return !string.IsNullOrEmpty(text) &&
                        (text.IndexOf("Started", StringComparison.OrdinalIgnoreCase) >= 0 ||
                         text.IndexOf("AvailableForFinish", StringComparison.OrdinalIgnoreCase) >= 0);
@@ -7875,7 +7846,7 @@ namespace Dizzlow.ImpactCue
 
         private static void CollectQuestLocationTargetsRecursive(object value, HashSet<string> result, int depth)
         {
-            if (value == null || result == null || depth > 8 || value is string)
+            if (result == null || depth > 8 || value is string || RuntimeValue.IsMissing(value))
                 return;
 
             var valueType = value.GetType();
@@ -8164,7 +8135,7 @@ namespace Dizzlow.ImpactCue
                 if (questItem.HasValue && !questItem.Value)
                     continue;
 
-                var templateId = ReadStringMember(item, "TemplateId", "TemplateID", "Tpl");
+                var templateId = ReadStringMember(item, "StringTemplateId", "TemplateId", "TemplateID", "Tpl");
                 if (string.IsNullOrWhiteSpace(templateId) || !TryGetPosition(loot, out var position))
                     continue;
 
@@ -8599,7 +8570,7 @@ namespace Dizzlow.ImpactCue
                 if (marker.Kind == CompassMarkerKind.Extract || marker.Kind == CompassMarkerKind.Train)
                 {
                     var status = ReadMember(marker.RuntimeSource, "Status");
-                    var statusText = status != null ? status.ToString() : string.Empty;
+                    var statusText = RuntimeValue.Text(status);
                     marker.State = marker.Kind == CompassMarkerKind.Train
                         ? ResolveTrainMarkerState(statusText)
                         : ResolveExtractMarkerState(statusText);
@@ -8776,7 +8747,7 @@ namespace Dizzlow.ImpactCue
 
         private static object ReadMember(object instance, string name)
         {
-            if (instance == null || string.IsNullOrWhiteSpace(name))
+            if (RuntimeValue.IsMissing(instance) || string.IsNullOrWhiteSpace(name))
                 return null;
 
             try
@@ -8787,7 +8758,7 @@ namespace Dizzlow.ImpactCue
                         return dictionary[name];
                     foreach (DictionaryEntry entry in dictionary)
                     {
-                        if (entry.Key != null && string.Equals(entry.Key.ToString(), name, StringComparison.OrdinalIgnoreCase))
+                        if (entry.Key is string keyText && string.Equals(keyText, name, StringComparison.OrdinalIgnoreCase))
                             return entry.Value;
                     }
                     return null;
@@ -8807,7 +8778,7 @@ namespace Dizzlow.ImpactCue
                         if (keyProp == null || valueProp == null)
                             continue;
                         var key = keyProp.GetValue(pair, null);
-                        if (key != null && string.Equals(key.ToString(), name, StringComparison.OrdinalIgnoreCase))
+                        if (key is string keyText && string.Equals(keyText, name, StringComparison.OrdinalIgnoreCase))
                             return valueProp.GetValue(pair, null);
                     }
                 }
@@ -9016,7 +8987,7 @@ namespace Dizzlow.ImpactCue
                     var value = ReadMember(instance, names[i]);
                     if (value == null)
                         continue;
-                    var text = value.ToString();
+                    var text = RuntimeValue.Text(value);
                     if (!string.IsNullOrWhiteSpace(text))
                         return text;
                 }
@@ -9044,7 +9015,7 @@ namespace Dizzlow.ImpactCue
 
         private static object TryInvokeNoArgs(object instance, string name)
         {
-            if (instance == null)
+            if (RuntimeValue.IsMissing(instance))
                 return null;
 
             var methods = GetCachedMethods(instance.GetType(), name, 0);
@@ -9058,7 +9029,7 @@ namespace Dizzlow.ImpactCue
 
         private static object TryInvokeNoArgs(object instance, params string[] names)
         {
-            if (instance == null)
+            if (RuntimeValue.IsMissing(instance))
                 return null;
 
             for (var i = 0; i < names.Length; i++)
@@ -9075,7 +9046,7 @@ namespace Dizzlow.ImpactCue
 
         private static object TryInvoke(object instance, string name, object argument)
         {
-            if (instance == null)
+            if (RuntimeValue.IsMissing(instance))
                 return null;
 
             var methods = GetCachedMethods(instance.GetType(), name, 1);
@@ -9192,7 +9163,7 @@ namespace Dizzlow.ImpactCue
 
         private static void AppendStrings(object value, HashSet<string> result, int depth)
         {
-            if (value == null || result == null || depth > 4)
+            if (result == null || depth > 4 || RuntimeValue.IsMissing(value))
                 return;
 
             if (value is string text)
@@ -9203,9 +9174,9 @@ namespace Dizzlow.ImpactCue
             }
 
             var type = value.GetType();
-            if (type.IsPrimitive || type.IsEnum || value is decimal)
+            if (type.IsPrimitive || type.IsEnum || value is decimal or Guid or MongoID)
             {
-                var scalar = value.ToString();
+                var scalar = RuntimeValue.Text(value);
                 if (!string.IsNullOrWhiteSpace(scalar))
                     result.Add(scalar.Trim());
                 return;

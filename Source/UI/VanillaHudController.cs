@@ -16,9 +16,10 @@ internal static class VanillaHudController
 
     internal static void Bind(object screen)
     {
+        if (RuntimeValue.IsMissing(screen)) return;
         var battle = screen as EftBattleUIScreen ?? (screen as Il2CppObjectBase)?.TryCast<EftBattleUIScreen>();
         if (battle == null) return;
-        if (_screen != battle)
+        if (RuntimeValue.IsMissing(_screen) || _screen != battle)
         {
             Restore();
             _screen = battle;
@@ -37,14 +38,14 @@ internal static class VanillaHudController
     {
         try
         {
-            if (_screen == null || !Plugin.ImpactCueEnabled.Value || !Plugin.HideVanillaAmmoPanel.Value || RaidReadout.Hidden)
+            if (RuntimeValue.IsMissing(_screen) || _screen == null || !Plugin.ImpactCueEnabled.Value || !Plugin.HideVanillaAmmoPanel.Value || RaidReadout.Hidden)
             {
                 Restore();
                 return;
             }
             var panel = _screen._ammoCountPanel;
             if (panel == null) { Restore(); return; }
-            if (_group == null || _group.gameObject != panel.gameObject)
+            if (RuntimeValue.IsMissing(_group) || _group == null || _group.gameObject != panel.gameObject)
             {
                 Restore();
                 var existing = panel.gameObject.GetComponent<CanvasGroup>();
@@ -72,7 +73,7 @@ internal static class VanillaHudController
     {
         var group = _group;
         _group = null;
-        if (group == null) return;
+        if (RuntimeValue.IsMissing(group) || group == null) return;
         group.alpha = _originalAlpha;
         group.interactable = _interactive;
         group.blocksRaycasts = _blocks;

@@ -1,4 +1,4 @@
-# ImpactCue 2.0.4
+# ImpactCue 2.0.5
 
 Extract the ZIP into your SPT 5.0 folder.
 

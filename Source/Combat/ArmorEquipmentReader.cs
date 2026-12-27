@@ -11,7 +11,7 @@ internal static class ArmorEquipmentReader
 
     internal static void Collect(Item root, List<ArmorComponent> destination)
     {
-        if (root == null) return;
+        if (RuntimeValue.IsMissing(root)) return;
         try
         {
             Pending.Add(root);
@@ -26,7 +26,7 @@ internal static class ArmorEquipmentReader
                 foreach (var slot in slots)
                 {
                     var child = slot?.ContainedItem;
-                    if (child == null || !Visited.Add(child.Pointer)) continue;
+                    if (RuntimeValue.IsMissing(child) || !Visited.Add(child.Pointer)) continue;
                     if (Pending.Count >= 256) return;
                     Pending.Add(child);
                 }

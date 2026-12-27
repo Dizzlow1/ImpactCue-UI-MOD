@@ -59,7 +59,7 @@ namespace Dizzlow.ImpactCue
         private static bool Evaluate(Vector2 guiCenter)
         {
             var localPlayer = CombatIntrospection.GetLocalPlayer();
-            if (localPlayer == null || !CombatIntrospection.IsAlivePlayer(localPlayer))
+            if (RuntimeValue.IsMissing(localPlayer) || localPlayer == null || !CombatIntrospection.IsAlivePlayer(localPlayer))
                 return false;
 
             var camera = ResolveCamera();
@@ -132,7 +132,9 @@ namespace Dizzlow.ImpactCue
             var instanceId = collider.GetInstanceID();
             if (ColliderTargetCache.TryGetValue(instanceId, out var cached) &&
                 cached != null &&
-                cached.Collider == collider)
+                !RuntimeValue.IsMissing(cached.Collider) &&
+                cached.Collider == collider &&
+                (cached.Player is null || !RuntimeValue.IsMissing(cached.Player)))
             {
                 return cached.Player;
             }
@@ -151,6 +153,8 @@ namespace Dizzlow.ImpactCue
 
         internal static Camera ResolveCamera()
         {
+            if (RuntimeValue.IsMissing(_camera))
+                _camera = null;
             if (_camera != null && _camera.isActiveAndEnabled && _cameraIsEftGameplayCamera)
                 return _camera;
 
@@ -188,10 +192,12 @@ namespace Dizzlow.ImpactCue
         internal static bool TryMuzzlePoint(Player player, out Vector2 center)
         {
             center = default;
-            if (player == null || Time.unscaledTime < _retryProjectionAt) return false;
+            if (RuntimeValue.IsMissing(player) || player == null || Time.unscaledTime < _retryProjectionAt) return false;
             try
             {
-                var firearm = player.HandsController?.TryCast<Player.FirearmController>();
+                var hands = player.HandsController;
+                if (RuntimeValue.IsMissing(hands)) return false;
+                var firearm = hands.TryCast<Player.FirearmController>();
                 if (firearm == null || (Plugin.RequireLaser.Value && !LaserOn(player, firearm))) return false;
                 var camera = ResolveCamera();
                 if (camera == null) return false;

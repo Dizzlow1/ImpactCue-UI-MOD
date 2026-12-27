@@ -52,8 +52,9 @@ internal static unsafe class ImpactCore
 
     internal static Totals Summarize(List<Supply> items)
     {
-        fixed (Supply* buffer = CollectionsMarshal.AsSpan(items))
-            return Count(buffer, items.Count);
+        var supplies = CollectionsMarshal.AsSpan(items);
+        fixed (Supply* buffer = supplies)
+            return Count(buffer, supplies.Length);
     }
 
     internal static string LatinName(string name)
@@ -65,7 +66,7 @@ internal static unsafe class ImpactCore
         fixed (char* dest = output)
         {
             int length = Latin(input, name.Length, dest, output.Length);
-            return length > 0 ? new string(output[..length]) : name;
+            return length > 0 && length <= output.Length ? new string(output[..length]) : name;
         }
     }
 }

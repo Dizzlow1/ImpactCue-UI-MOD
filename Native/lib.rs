@@ -49,11 +49,14 @@ fn count_supplies(items: &[Supply]) -> Totals {
     result
 }
 
+/// # Safety
+/// SAFETY: The caller pins len initialized Supply records for the duration of this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn impact_supplies(data: *const Supply, len: i32) -> Totals {
     if data.is_null() || !(1..=1_000_000).contains(&len) {
         return Totals::default();
     }
+    // SAFETY: The checked length comes from the same pinned span as data.
     count_supplies(unsafe { std::slice::from_raw_parts(data, len as usize) })
 }
 
@@ -111,12 +114,15 @@ fn romanize(input: &[u16], out: &mut [u16]) -> usize {
     written
 }
 
+/// # Safety
+/// SAFETY: Input and output must be distinct pinned UTF-16 buffers of len and cap units.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn impact_latin(input: *const u16, len: i32, out: *mut u16, cap: i32) -> i32 {
     if input.is_null() || out.is_null() || !(1..=1024).contains(&len) || !(1..=4096).contains(&cap)
     {
         return 0;
     }
+    // SAFETY: The caller supplies separate live buffers and the lengths are bounded above.
     unsafe {
         romanize(
             std::slice::from_raw_parts(input, len as usize),
@@ -164,6 +170,7 @@ mod tests {
             Totals::default()
         );
         assert_eq!(
+            // SAFETY: An empty input is rejected before constructing a slice.
             unsafe { impact_supplies(std::ptr::null(), 0) },
             Totals::default()
         );

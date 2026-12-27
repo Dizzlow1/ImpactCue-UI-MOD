@@ -1,6 +1,6 @@
 {
   "_meta.language": "Deutsch",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "Schlüssel sind stabile Bezeichner im Format Config-Bereich|Schlüssel. Nur Werte bearbeiten.",
   "01. General|HUD Opacity|name": "HUD-Deckkraft",
   "01. General|HUD Opacity|description": "Globale Deckkraft für alle ImpactCue-HUD-Elemente.",

@@ -1,6 +1,6 @@
 {
   "_meta.language": "Русский",
-  "_meta.version": "2.0.4",
+  "_meta.version": "2.0.5",
   "_meta.note": "Ключи — стабильные идентификаторы вида Раздел конфигурации|Ключ. Изменяйте только значения.",
   "01. General|HUD Opacity|name": "Прозрачность HUD",
   "01. General|HUD Opacity|description": "Общая прозрачность для всех элементов HUD ImpactCue.",

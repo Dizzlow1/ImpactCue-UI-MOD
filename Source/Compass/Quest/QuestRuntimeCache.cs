@@ -139,7 +139,7 @@ namespace Dizzlow.ImpactCue
                                        quest.CompletedConditions.Contains(condition.id);
                         }
 
-                        var conditionHash = condition.id.GetHashCode();
+                        var conditionHash = RuntimeValue.Fingerprint(condition.id);
                         if (complete)
                             conditionHash ^= 0x45D9F3B;
 
