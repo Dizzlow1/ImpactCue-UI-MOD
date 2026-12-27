@@ -13,10 +13,10 @@ namespace Dizzlow.ImpactCue
         private static bool _raidLocationBannerFontResolved;
         private static string _raidLocationBannerMapKey = string.Empty;
         private static string _raidLocationBannerText = string.Empty;
-        private static int _raidLocationBannerSceneHandle = int.MinValue;
+        private static ulong _raidLocationBannerSceneHandle = ulong.MaxValue;
         private static float _raidLocationBannerStartedAt = -1f;
 
-        internal static void BeginRaidLocationBanner(string mapKey, string sceneName, int sceneHandle)
+        internal static void BeginRaidLocationBanner(string mapKey, string sceneName, ulong sceneHandle)
         {
             mapKey = (mapKey ?? string.Empty).Trim();
 
@@ -36,21 +36,21 @@ namespace Dizzlow.ImpactCue
 
         internal static void ResetRaidLocationBanner()
         {
-            _raidLocationBannerSceneHandle = int.MinValue;
+            _raidLocationBannerSceneHandle = ulong.MaxValue;
             _raidLocationBannerMapKey = string.Empty;
             _raidLocationBannerText = string.Empty;
             _raidLocationBannerStartedAt = -1f;
         }
 
-        private static void DrawRaidLocationBanner(bool editing)
+        private static void DrawRaidLocationBanner(bool editing, bool previewing)
         {
             if (Plugin.RaidLocationBannerEnabled == null || !Plugin.RaidLocationBannerEnabled.Value)
                 return;
-            if (StandaloneSettingsWindow.IsOpen)
+            if (StandaloneSettingsWindow.IsOpen && !previewing)
                 return;
 
             var text = _raidLocationBannerText;
-            if (editing && string.IsNullOrWhiteSpace(text))
+            if (previewing && string.IsNullOrWhiteSpace(text))
                 text = ResolveRaidLocationDisplayName("laboratory", string.Empty);
 
             if (string.IsNullOrWhiteSpace(text))
@@ -59,7 +59,7 @@ namespace Dizzlow.ImpactCue
             text = FormatRaidLocationBannerText(text);
 
             var alpha = 1f;
-            if (!editing)
+            if (!previewing)
             {
                 if (_raidLocationBannerStartedAt < 0f)
                     return;
@@ -126,7 +126,7 @@ namespace Dizzlow.ImpactCue
 
             DrawRaidLocationCrispLabel(rect, text, _raidLocationBannerStyle, color);
 
-            var infoRow = DrawRaidLocationSummaryRow(rect, scale, alpha * localOpacity, editing);
+            var infoRow = DrawRaidLocationSummaryRow(rect, scale, alpha * localOpacity, previewing);
             var interactionRect = infoRow.height > 0f
                 ? Rect.MinMaxRect(Mathf.Min(rect.xMin, infoRow.xMin), rect.yMin, Mathf.Max(rect.xMax, infoRow.xMax), infoRow.yMax)
                 : rect;
@@ -134,7 +134,6 @@ namespace Dizzlow.ImpactCue
             if (editing)
                 HandleRaidLocationBannerDrag(interactionRect);
         }
-
 
         private static Rect DrawRaidLocationSummaryRow(Rect bannerRect, float scale, float opacity, bool editing)
         {
@@ -197,7 +196,7 @@ namespace Dizzlow.ImpactCue
             var y = bannerRect.yMax + Mathf.Max(1f, 2f * rowScale);
             var row = PixelSnapRaidLocationRect(new Rect(bannerRect.center.x - width * 0.5f, y, width, height));
 
-            var questColor = new Color(1.00f, 0.56f, 0.10f, Mathf.Clamp01(opacity));
+            var questColor = new Color(.56f, .75f, 1.00f, Mathf.Clamp01(opacity));
             var bossColor = new Color(0.96f, 0.30f, 0.24f, Mathf.Clamp01(opacity));
 
             var x = row.x;
@@ -251,7 +250,6 @@ namespace Dizzlow.ImpactCue
             return row;
         }
 
-
         private static Rect PixelSnapRaidLocationRect(Rect rect)
         {
             return new Rect(
@@ -293,7 +291,6 @@ namespace Dizzlow.ImpactCue
                 style.normal.textColor = previousTextColor;
             }
         }
-
 
         private static void EnsureRaidLocationBannerTacticalFont()
         {

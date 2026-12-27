@@ -26,6 +26,7 @@ namespace Dizzlow.ImpactCue
         {
             var options = new List<string>();
             options.Add("Auto");
+            options.Add("en");
 
             try
             {

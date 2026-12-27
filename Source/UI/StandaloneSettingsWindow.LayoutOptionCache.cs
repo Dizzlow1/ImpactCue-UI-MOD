@@ -9,8 +9,6 @@ namespace Dizzlow.ImpactCue
             { GUILayout.ExpandWidth(true) };
         private static readonly GUILayoutOption[] SettingBetaBadgeOptions =
             { GUILayout.Width(50f), GUILayout.Height(22f) };
-        private static readonly GUILayoutOption[] SettingAdvancedBadgeOptions =
-            { GUILayout.Width(42f), GUILayout.Height(22f) };
         private static readonly GUILayoutOption[] F10ToggleLayoutOptions =
             { GUILayout.ExpandWidth(true), GUILayout.Height(SettingsUiTheme.Metrics.ControlHeight) };
         private static readonly GUILayoutOption[] F10SliderLayoutOptions =

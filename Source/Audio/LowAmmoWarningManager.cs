@@ -80,8 +80,8 @@ namespace Dizzlow.ImpactCue
             capacity = Math.Max(1, capacity);
             var currentLoadedAmmo = (int)Math.Min(int.MaxValue, (long)currentMagazineAmmo + chamberAmmo);
 
-            if (!ReferenceEquals(_weaponIdentity, weaponIdentity) ||
-                _ammoIdentity == null || !ReferenceEquals(_ammoIdentity, ammoIdentity))
+            if (!HudTelemetryRuntime.SameItem(_weaponIdentity, weaponIdentity) ||
+                _ammoIdentity == null || !HudTelemetryRuntime.SameItem(_ammoIdentity, ammoIdentity))
             {
                 _weaponIdentity = weaponIdentity;
                 _ammoIdentity = ammoIdentity;

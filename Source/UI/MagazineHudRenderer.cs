@@ -39,9 +39,11 @@ namespace Dizzlow.ImpactCue
             IReadOnlyList<MagazineHudRecord> records = previewing && !livePreview
                 ? MagazineHudPreviewRecords
                 : ReadMagazineHudRecordsForRender();
-            HudSupplementPolicy.SelectMagazines(records, MagazineHudVisibleRecords,
-                Plugin.MagazineHudHideEmpty != null && Plugin.MagazineHudHideEmpty.Value,
-                Plugin.MagazineHudMaxVisible != null ? Plugin.MagazineHudMaxVisible.Value : 12);
+            var hideEmpty = Plugin.MagazineHudHideEmpty != null && Plugin.MagazineHudHideEmpty.Value;
+            var limit = Plugin.MagazineHudMaxVisible != null ? Plugin.MagazineHudMaxVisible.Value : 12;
+            HudSupplementPolicy.SelectMagazines(records, MagazineHudVisibleRecords, hideEmpty, limit);
+            if (livePreview && MagazineHudVisibleRecords.Count == 0)
+                HudSupplementPolicy.SelectMagazines(MagazineHudPreviewRecords, MagazineHudVisibleRecords, hideEmpty, limit);
             records = MagazineHudVisibleRecords;
             var showEquipped = Plugin.MagazineHudShowEquipped != null && Plugin.MagazineHudShowEquipped.Value &&
                 (previewing || HudTelemetryRuntime.MagazineHudHasEquippedMagazine);

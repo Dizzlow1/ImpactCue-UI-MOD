@@ -8,6 +8,37 @@ namespace Dizzlow.ImpactCue
 {
     internal static partial class StandaloneSettingsWindow
     {
+        private static void DrawSettingStatus(SettingView view)
+        {
+            if (view.Beta && (_selectedMajorCategory == SettingsMajorCategoryId.Favorites || !string.IsNullOrEmpty(_search)))
+                GUILayout.Label("Beta", _advancedBadgeStyle, SettingBetaBadgeOptions);
+        }
+
+        private static readonly GUILayoutOption[] SwitchLabelOptions =
+            { GUILayout.ExpandWidth(true), GUILayout.MinHeight(30f) };
+        private static readonly GUILayoutOption[] SwitchButtonOptions =
+            { GUILayout.Width(46f), GUILayout.Height(30f) };
+
+        private static bool IsSwitchRow(SettingView view) =>
+            view.CustomDrawer == null && view.Entry.SettingType == typeof(bool) && !view.Beta &&
+            !HasInlinePreview(view.Entry);
+
+        private static void DrawSwitchRow(SettingView view)
+        {
+            GUILayout.BeginHorizontal();
+            try
+            {
+                DrawSearchAwareLabel(view.Name, _settingNameStyle, SwitchLabelOptions);
+                SettingHint(view.Description);
+                GUILayout.Space(6f);
+                var toggle = GUILayoutUtility.GetRect(46f, 30f, SwitchButtonOptions);
+                DrawToggleAt(view.Entry, toggle, true);
+                DrawModifiedSettingMarker(view.Entry, true, true);
+                DrawSettingMenuButton(view.Entry, true);
+            }
+            finally { GUILayout.EndHorizontal(); }
+        }
+
         private static void DrawSetting(SettingView view)
         {
             var entry = view.Entry;
@@ -21,7 +52,13 @@ namespace Dizzlow.ImpactCue
             GUILayout.BeginVertical(rowStyle);
             try
             {
-                GUILayout.Space(7f);
+                if (IsSwitchRow(view) && string.IsNullOrWhiteSpace(_search))
+                {
+                    DrawSwitchRow(view);
+                    return;
+                }
+
+                GUILayout.Space(3f);
 
                 if (view.CustomDrawer != null)
                 {
@@ -40,10 +77,7 @@ namespace Dizzlow.ImpactCue
                             GUILayout.EndVertical();
                         }
 
-                        if (view.Beta)
-                            GUILayout.Label("BETA", _advancedBadgeStyle, SettingBetaBadgeOptions);
-                        if (view.Advanced)
-                            GUILayout.Label("ADV", _advancedBadgeStyle, SettingAdvancedBadgeOptions);
+                        DrawSettingStatus(view);
                         GUILayout.Space(6f);
                         DrawModifiedSettingMarker(entry, false);
                         DrawSettingMenuButton(entry, false);
@@ -65,11 +99,14 @@ namespace Dizzlow.ImpactCue
                             Plugin.Debug("Custom setting drawer failed: " + (view.Name ?? "<unknown>") + " - " + ex.GetType().Name + ": " + ex.Message);
                     }
 
-                    GUILayout.Space(5f);
+                    GUILayout.Space(3f);
                 }
                 else
                 {
-                    GUILayout.BeginHorizontal();
+                    var stacked = _settingsPanelWidth < _controlColumnWidth + 415f * GetInterfaceFontScale() ||
+                                  (_controlColumnWidth < 252 && HasInlinePreview(entry));
+                    if (stacked) GUILayout.BeginVertical();
+                    else GUILayout.BeginHorizontal();
                     try
                     {
                         GUILayout.BeginVertical(SettingExpandWidthOptions);
@@ -79,17 +116,15 @@ namespace Dizzlow.ImpactCue
                             try
                             {
                                 DrawSearchAwareLabel(view.Name, _settingNameStyle, SettingExpandWidthOptions);
-                                if (view.Beta)
-                                    GUILayout.Label("BETA", _advancedBadgeStyle, SettingBetaBadgeOptions);
-                                if (view.Advanced)
-                                    GUILayout.Label("ADV", _advancedBadgeStyle, SettingAdvancedBadgeOptions);
+                                if (string.IsNullOrEmpty(_search) && !view.Beta) SettingHint(view.Description);
+                                DrawSettingStatus(view);
                             }
                             finally
                             {
                                 GUILayout.EndHorizontal();
                             }
 
-                            if (!string.IsNullOrWhiteSpace(view.Description))
+                            if ((view.Beta || !string.IsNullOrEmpty(_search)) && !string.IsNullOrWhiteSpace(view.Description))
                                 DrawSearchAwareLabel(view.Description, _descriptionStyle, SettingExpandWidthOptions);
                         }
                         finally
@@ -97,54 +132,59 @@ namespace Dizzlow.ImpactCue
                             GUILayout.EndVertical();
                         }
 
-                        GUILayout.Space(20f);
-
-                        GUILayout.BeginVertical(GetSettingControlColumnOptions());
+                        GUILayout.Space(stacked ? 8 : 20);
+                        if (stacked) GUILayout.BeginHorizontal();
                         try
                         {
-                            if (HasInlinePreview(entry))
+                            GUILayout.BeginVertical(stacked ? SettingExpandWidthOptions : GetSettingControlColumnOptions());
+                            try
                             {
-                                GUILayout.BeginHorizontal();
-                                try
+                                if (HasInlinePreview(entry))
                                 {
-                                    GUILayout.BeginVertical(SettingExpandWidthOptions);
+                                    GUILayout.BeginHorizontal();
                                     try
                                     {
-                                        DrawValueControl(entry);
+                                        GUILayout.BeginVertical(SettingExpandWidthOptions);
+                                        try
+                                        {
+                                            DrawValueControl(entry);
+                                        }
+                                        finally
+                                        {
+                                            GUILayout.EndVertical();
+                                        }
+
+                                        GUILayout.Space(3f);
+                                        DrawInlinePreviewButton(entry);
                                     }
                                     finally
                                     {
-                                        GUILayout.EndVertical();
+                                        GUILayout.EndHorizontal();
                                     }
-
-                                    GUILayout.Space(5f);
-                                    DrawInlinePreviewButton(entry);
                                 }
-                                finally
+                                else
                                 {
-                                    GUILayout.EndHorizontal();
+                                    DrawValueControl(entry);
                                 }
                             }
-                            else
+                            finally
                             {
-                                DrawValueControl(entry);
+                                GUILayout.EndVertical();
                             }
-                        }
-                        finally
-                        {
-                            GUILayout.EndVertical();
-                        }
 
-                        GUILayout.Space(6f);
-                        DrawModifiedSettingMarker(entry, false);
-                        DrawSettingMenuButton(entry, false);
+                            GUILayout.Space(6f);
+                            DrawModifiedSettingMarker(entry, false);
+                            DrawSettingMenuButton(entry, false);
+                        }
+                        finally { if (stacked) GUILayout.EndHorizontal(); }
                     }
                     finally
                     {
-                        GUILayout.EndHorizontal();
+                        if (stacked) GUILayout.EndVertical();
+                        else GUILayout.EndHorizontal();
                     }
 
-                    GUILayout.Space(5f);
+                    GUILayout.Space(3f);
                 }
             }
             finally
@@ -168,72 +208,72 @@ namespace Dizzlow.ImpactCue
             GUILayout.BeginVertical(rowStyle, GetCompactCardLayoutOptions(cardWidth, cardHeight));
             try
             {
-                GUILayout.Space(4f);
+                if (IsSwitchRow(view))
+                {
+                    GUILayout.FlexibleSpace();
+                    DrawSwitchRow(view);
+                    GUILayout.FlexibleSpace();
+                }
+                else DrawCompactValue(view);
+            }
+            finally { GUILayout.EndVertical(); }
+            FocusPaintedSetting(view);
+        }
 
+        private static void DrawCompactValue(SettingView view)
+        {
+            var entry = view.Entry;
+            GUILayout.BeginHorizontal();
+            try
+            {
+                DrawSearchAwareLabel(view.Name ?? string.Empty, _settingNameStyle, SwitchLabelOptions);
+                if (!view.Beta) SettingHint(view.Description);
+                DrawSettingStatus(view);
+                GUILayout.Space(4f);
+                DrawModifiedSettingMarker(entry, true);
+                DrawSettingMenuButton(entry, true);
+            }
+            finally
+            {
+                GUILayout.EndHorizontal();
+            }
+
+            if (view.Beta && !string.IsNullOrWhiteSpace(view.Description))
+            {
+                GUILayout.Space(2f);
+                DrawSearchAwareLabel(view.Description, _descriptionStyle, SettingExpandWidthOptions);
+            }
+
+            GUILayout.FlexibleSpace();
+            GUILayout.Space(4f);
+
+            if (HasInlinePreview(entry))
+            {
                 GUILayout.BeginHorizontal();
                 try
                 {
-                    DrawSearchAwareLabel(view.Name ?? string.Empty, _settingNameStyle, SettingExpandWidthOptions);
-                    if (view.Beta)
-                        GUILayout.Label("BETA", _advancedBadgeStyle, SettingBetaBadgeOptions);
-                    if (view.Advanced)
+                    GUILayout.BeginVertical(SettingExpandWidthOptions);
+                    try
                     {
-                        GUILayout.Space(4f);
-                        GUILayout.Label("ADV", _advancedBadgeStyle, SettingAdvancedBadgeOptions);
+                        DrawValueControl(entry);
                     }
-                    GUILayout.Space(4f);
-                    DrawModifiedSettingMarker(entry, true);
-                    DrawSettingMenuButton(entry, true);
+                    finally
+                    {
+                        GUILayout.EndVertical();
+                    }
+
+                    GUILayout.Space(6f);
+                    DrawInlinePreviewButton(entry);
                 }
                 finally
                 {
                     GUILayout.EndHorizontal();
                 }
-
-                if (!string.IsNullOrWhiteSpace(view.Description))
-                {
-                    GUILayout.Space(2f);
-                    DrawSearchAwareLabel(view.Description, _descriptionStyle, SettingExpandWidthOptions);
-                }
-
-                GUILayout.FlexibleSpace();
-                GUILayout.Space(6f);
-
-                if (HasInlinePreview(entry))
-                {
-                    GUILayout.BeginHorizontal();
-                    try
-                    {
-                        GUILayout.BeginVertical(SettingExpandWidthOptions);
-                        try
-                        {
-                            DrawValueControl(entry);
-                        }
-                        finally
-                        {
-                            GUILayout.EndVertical();
-                        }
-
-                        GUILayout.Space(6f);
-                        DrawInlinePreviewButton(entry);
-                    }
-                    finally
-                    {
-                        GUILayout.EndHorizontal();
-                    }
-                }
-                else
-                {
-                    DrawValueControl(entry);
-                }
-
-                GUILayout.Space(2f);
             }
-            finally
+            else
             {
-                GUILayout.EndVertical();
+                DrawValueControl(entry);
             }
         }
-
     }
 }

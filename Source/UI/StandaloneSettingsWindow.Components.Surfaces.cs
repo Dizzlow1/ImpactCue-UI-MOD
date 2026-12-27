@@ -11,15 +11,7 @@ namespace Dizzlow.ImpactCue
         private static void DrawMainWindowFrame(Rect rect)
         {
 
-            DrawRoundedPanelApprox(
-                rect,
-                SettingsUiTheme.Colors.WindowSurface,
-                new Color(1f, 1f, 1f, 0.055f),
-                SettingsUiTheme.Metrics.RadiusLarge);
-
-            DrawSolidRect(
-                new Rect(rect.x + 6f, rect.y + 6f, rect.width - 12f, 1f),
-                new Color(1f, 1f, 1f, 0.035f));
+            DrawRoundedFillApprox(rect, SettingsUiTheme.Colors.WindowSurface, 15f);
         }
 
         private static void DrawRoundedPanelApprox(Rect rect, Color fill, Color border, float radius)
@@ -91,8 +83,90 @@ namespace Dizzlow.ImpactCue
             return style;
         }
 
+        private static Texture2D _folderTexture;
+        private static GUIStyle _folderStyle;
+
+        private const int TabFoot = 8;
+
+        private static GUIStyle FolderTabStyle()
+        {
+            if (_folderStyle != null) return _folderStyle;
+            const int width = 48, height = 32;
+            const float radius = 9f;
+            var pixels = new Color32[width * height];
+            for (int x = 0; x < width; x++)
+            {
+                float edge = Mathf.Min(x + .5f, width - x - .5f);
+                for (int y = 0; y < height; y++)
+                {
+                    float v = y + .5f;
+                    float distance = edge - TabFoot;
+                    if (v < radius && distance < radius)
+                    {
+                        float dx = radius - distance, dy = radius - v;
+                        distance = radius - Mathf.Sqrt(dx * dx + dy * dy);
+                    }
+                    else if (v > height - TabFoot && distance < 0f)
+                    {
+                        float dy = v - (height - TabFoot);
+                        distance = Mathf.Sqrt(edge * edge + dy * dy) - TabFoot;
+                    }
+                    float alpha = Mathf.Clamp01(distance + .5f);
+                    pixels[(height - y - 1) * width + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(255f * alpha));
+                }
+            }
+            _folderTexture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            _folderTexture.SetPixels32(pixels);
+            _folderTexture.Apply(false, true);
+            _folderStyle = new GUIStyle(GUIStyle.none)
+            {
+                border = new RectOffset(18, 18, 10, 9),
+                normal = { background = _folderTexture }
+            };
+            return _folderStyle;
+        }
+
+        private static void DrawFolderTabSurface(Rect rect, bool selected, float hover)
+        {
+            if (!selected)
+            {
+                if (hover > .001f)
+                    DrawRoundedFillApprox(new Rect(rect.x + 2f, rect.y + 2f, rect.width - 4f, rect.height - 4f),
+                        new Color(1f, 1f, 1f, .045f * hover), 7f);
+                return;
+            }
+
+            var color = GUI.color;
+            try
+            {
+                GUI.color = SettingsUiTheme.Colors.FolderSurface;
+                GUI.Box(new Rect(rect.x - TabFoot, rect.y, rect.width + 2f * TabFoot, rect.height),
+                    GUIContent.none, FolderTabStyle());
+            }
+            finally { GUI.color = color; }
+        }
+
+        private static void DrawFolderPanel(Rect rect, bool flushLeft, bool flushRight)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            rect.yMin -= 1f;
+            const float radius = 11f;
+            var color = SettingsUiTheme.Colors.FolderSurface;
+            DrawRoundedFillApprox(rect, color, radius);
+            if (flushLeft) DrawSolidRect(new Rect(rect.x, rect.y, radius, radius), color);
+            if (flushRight) DrawSolidRect(new Rect(rect.xMax - radius, rect.y, radius, radius), color);
+        }
+
         private static void ReleaseRoundedFillResources()
         {
+            if (_folderTexture != null) UnityEngine.Object.Destroy(_folderTexture);
+            _folderTexture = null;
+            _folderStyle = null;
             foreach (var pair in _roundedFillTextures)
             {
                 try
@@ -109,23 +183,12 @@ namespace Dizzlow.ImpactCue
         private static void DrawContentPanel(Rect rect)
         {
 
-            DrawRoundedPanelApprox(
-                rect,
-                SettingsUiTheme.Colors.ContentSurface,
-                new Color(1f, 1f, 1f, 0.060f),
-                SettingsUiTheme.Metrics.RadiusCard);
-        }
-
-        private static void DrawFooterPanel(Rect rect)
-        {
-            DrawSolidRect(new Rect(rect.x, rect.y, rect.width, 1f), new Color(1f, 1f, 1f, 0.07f));
+            DrawRoundedFillApprox(rect, SettingsUiTheme.Colors.ContentSurface, SettingsUiTheme.Metrics.RadiusCard);
         }
 
         private static void DrawRowSeparator()
         {
-            var rect = GUILayoutUtility.GetRect(1f, 1f, GUILayout.ExpandWidth(true), GUILayout.Height(1f));
-            var inset = new Rect(rect.x + 10f, rect.y, Mathf.Max(0f, rect.width - 20f), rect.height);
-            DrawSolidRect(inset, SettingsUiTheme.Colors.Separator);
+            GUILayout.Space(4f);
         }
 
         private static void DrawSettingsSectionHeading(string label)

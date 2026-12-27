@@ -1,14 +1,13 @@
 using System;
 using EFT;
 using EFT.InputSystem;
-using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace Dizzlow.ImpactCue
 {
     internal static class HudEditInputBlocker
     {
-        private static bool _applied;
         private static bool _cursorOwned;
         private static CursorLockMode _previousCursorLockState;
         private static bool _previousCursorVisible;
@@ -18,36 +17,8 @@ namespace Dizzlow.ImpactCue
             StandaloneSettingsWindow.IsOpen ||
             StandaloneSettingsWindow.IsHudEditorPanelOpen;
 
-        internal static void Apply(Harmony harmony)
-        {
-            if (_applied || harmony == null)
-                return;
-
-            _applied = true;
-            try
-            {
-                var translateCommand = AccessTools.Method(
-                    typeof(GamePlayerOwner),
-                    "TranslateCommand");
-
-                if (translateCommand != null)
-                {
-                    harmony.Patch(
-                        translateCommand,
-                        prefix: new HarmonyMethod(typeof(HudEditInputBlocker),
-                            nameof(TranslateCommandPrefix)));
-                }
-                else
-                {
-                    Plugin.Log?.LogWarning("ImpactCue HUD editor: GamePlayerOwner.TranslateCommand was not found.");
-                }
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log?.LogWarning("ImpactCue HUD editor input blocker initialized partially: " +
-                    ex.GetType().Name + ": " + ex.Message);
-            }
-        }
+        internal static void Apply() =>
+            ImpactPatch.Install<ImpactCueInputPatch>(typeof(GamePlayerOwner), "TranslateCommand", typeof(ECommand));
 
         internal static void Update()
         {
@@ -116,16 +87,19 @@ namespace Dizzlow.ImpactCue
         internal static void Shutdown()
         {
             ReleaseCursorOwnership();
-            _applied = false;
         }
 
-        private static bool TranslateCommandPrefix(ref InputNode.ETranslateResult __result)
+        private sealed class ImpactCueInputPatch : ImpactPatch
         {
-            if (!Active)
-                return true;
+            [PatchPrefix]
+            private static bool TranslateCommandPrefix(ref InputNode.ETranslateResult __result)
+            {
+                if (!Active)
+                    return true;
 
-            __result = InputNode.ETranslateResult.Block;
-            return false;
+                __result = InputNode.ETranslateResult.Block;
+                return false;
+            }
         }
     }
 }

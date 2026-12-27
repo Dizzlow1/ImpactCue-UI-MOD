@@ -56,6 +56,8 @@ namespace Dizzlow.ImpactCue
 
             try
             {
+                if (value is IPlayer actor) return actor.IsYourPlayer;
+                if (value is IObserverToPlayerBridge bridge) return bridge.iPlayer?.IsYourPlayer == true;
                 var localFlag = ReadMember(value, "IsYourPlayer");
                 if (localFlag is bool isLocal)
                     return isLocal;
@@ -66,7 +68,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return false;
@@ -100,7 +101,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return false;
@@ -161,7 +161,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             var direct = ReadString(actor, "Nickname", "PlayerName", "Name");
@@ -329,7 +328,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return null;
@@ -352,7 +350,6 @@ namespace Dizzlow.ImpactCue
 
         private static ImpactBoss ClassifyBoss(string role, int roleValue, string actorName)
         {
-
             if (roleValue == 848424 || role == "BOSSWEDGE" || role == "BOSSWEDGELAB" ||
                 role.Contains("WEDGE") || actorName == "WEDGE")
                 return ImpactBoss.Wedge;
@@ -440,7 +437,6 @@ namespace Dizzlow.ImpactCue
 
         private static ImpactFaction ClassifyLocalPlayerFaction(string side, string role, int roleValue, ImpactBoss boss)
         {
-
             if (side == "USEC")
                 return ImpactFaction.USEC;
             if (side == "BEAR")
@@ -453,7 +449,6 @@ namespace Dizzlow.ImpactCue
 
         private static ImpactFaction ClassifyFaction(string role, int roleValue, string side, ImpactBoss boss)
         {
-
             if (roleValue >= 848420 && roleValue <= 848424)
                 return ImpactFaction.BlackDivision;
             if (roleValue >= 848400 && roleValue <= 848419)
@@ -584,7 +579,6 @@ namespace Dizzlow.ImpactCue
 
         private static string BuildAssetHint(ImpactFaction faction, ImpactBoss boss, string roleName)
         {
-
             switch (faction)
             {
                 case ImpactFaction.BlackDivision: return "blackdivision";
@@ -676,7 +670,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return false;
@@ -713,7 +706,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return null;
@@ -764,7 +756,6 @@ namespace Dizzlow.ImpactCue
                 }
                 catch
                 {
-
                 }
             }
 
@@ -808,7 +799,6 @@ namespace Dizzlow.ImpactCue
                 }
                 catch
                 {
-
                 }
             }
 

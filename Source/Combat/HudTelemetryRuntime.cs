@@ -28,12 +28,6 @@ namespace Dizzlow.ImpactCue
             EBodyPart.LeftLeg,
             EBodyPart.RightLeg
         };
-        private static readonly string[] CurrentValueMemberNames = { "Current", "Value" };
-        private static readonly string[] MaximumValueMemberNames = { "Maximum", "Max", "MaximumValue" };
-        private static readonly string[] StaminaMaximumMemberNames = { "TotalCapacity", "Maximum", "Max", "Capacity" };
-        private static readonly string[] StaminaCapacityMemberNames = { "StaminaCapacity" };
-        private static readonly string[] StaminaNormalValueMemberNames = { "NormalValue" };
-        private static readonly string[] HoldingBreathMemberNames = { "HoldingBreath", "holdingBreath" };
         private static readonly string[] BlockingUiVisibleMemberNames = { "IsShown", "IsVisible", "IsOpen", "Opened", "IsActive" };
         private static readonly string[] InternalMarkerNamePrefixes = { "EXFIL_", "EXTRACT_", "EXIT_", "TRANSIT_", "QUEST_" };
         private static readonly string[] TransitDisplayPrefixes = { "transit to ", "transition to ", "to " };
@@ -93,7 +87,7 @@ namespace Dizzlow.ImpactCue
         private static readonly List<CompassMarkerRecord> CachedExtractMarkers = new List<CompassMarkerRecord>(16);
         private static readonly List<CompassMarkerRecord> CachedTransitMarkers = new List<CompassMarkerRecord>(16);
         private static readonly List<CompassMarkerRecord> CachedQuestMarkers = new List<CompassMarkerRecord>(32);
-        private static readonly List<QuestDataClass> RaidLocationBannerQuestScratch = new List<QuestDataClass>(32);
+        private static readonly List<QuestStatusData> RaidLocationBannerQuestScratch = new List<QuestStatusData>(32);
         private static float _nextRaidLocationBannerSummaryRefresh;
         private static int _raidLocationBannerQuestCount;
         private static int _raidLocationBannerBossCount;
@@ -160,6 +154,7 @@ namespace Dizzlow.ImpactCue
         private static float _raidActivatedAt = -1f;
         private static float _raidContextLossSince = -1f;
         private static float _battleUiShownAt = -1f;
+        private static GameWorld _battleUiWorld;
         private static float _postDeployReadySince = -1f;
         private static bool _battleUiShowHookAvailable;
         private static bool _gameWorldStartedHookAvailable;
@@ -208,43 +203,41 @@ namespace Dizzlow.ImpactCue
         private static PropertyInfo _hideoutPlayerProperty;
         private static FieldInfo _hideoutPlayerField;
         private static bool _raidPlayerTemporarilyInactive;
-        private static int _raidSceneHandle = int.MinValue;
+        private static ulong _raidSceneHandle = ulong.MaxValue;
         private static Player _raidPlayer;
         private static GameWorld _raidWorld;
+        private static T AsItem<T>(object value) where T : Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase =>
+            value as T ?? (value as Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase)?.TryCast<T>();
+
+        internal static bool SameItem(object a, object b) =>
+            ReferenceEquals(a, b) || (a is Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase left &&
+                b is Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase right && left.Pointer == right.Pointer);
+
         private static Weapon _cachedWeapon;
         private static object _cachedMagazineSlot;
-        private static object _cachedMagazineInventoryController;
-        private static readonly List<object> MagazineCandidates = new List<object>(16);
-        private static readonly List<Magazine> CompatibleMagazineCandidates = new List<Magazine>(16);
+        private static Magazine _lastInstalledMagazine;
         private static readonly List<MagazineHudRecord> CompatibleMagazineHudRecords = new List<MagazineHudRecord>(16);
         private static bool _magazineHudHasEquippedMagazine;
         private static int _magazineHudLooseAmmo;
         private static bool _magazineHudUnderbarrelActive;
-        private static readonly Dictionary<Type, MethodInfo> ReachableMagazineMethods = new Dictionary<Type, MethodInfo>();
-        private static readonly object[] ReachableMagazineArguments = { null };
         private static object _cachedAmmoSource;
         private static int _lastKnownMagazineCapacity;
         private static object _cachedHandsItem;
         private static object _cachedCurrentWeaponHudItem;
         private static object _cachedMovementContext;
-        private static object _cachedPhysical;
-        private static object _cachedStamina;
-        private static readonly List<object> InventorySummaryItems = new List<object>(128);
         private static readonly HashSet<string> AmmoScanSeenIds = new HashSet<string>(StringComparer.Ordinal);
-        private static readonly HashSet<object> AmmoScanSeenObjects = new HashSet<object>();
         private static readonly Dictionary<string, string> NormalizedCaliberCache =
             new Dictionary<string, string>(StringComparer.Ordinal);
-        private static Type _battleUiType;
         private const float BattleUiRootProbeInterval = 1.00f;
         private static float _nextBattleUiRootProbe;
 
         private static readonly List<MonoBehaviour> SceneBehaviours = new List<MonoBehaviour>(64);
         private static readonly List<GameObject> SceneScanRoots = new List<GameObject>(64);
-        private static readonly List<GameObject> SceneRootScratch = new List<GameObject>(64);
+        private static readonly Il2CppSystem.Collections.Generic.List<GameObject> SceneRootScratch = new(64);
         private static readonly List<Transform> SceneScanStack = new List<Transform>(2048);
-        private static readonly List<MonoBehaviour> SceneScanComponents = new List<MonoBehaviour>(8);
-        private static int _cachedSceneHandle = int.MinValue;
-        private static int _cachedRaidSceneSignature;
+        private static readonly Il2CppSystem.Collections.Generic.List<MonoBehaviour> SceneScanComponents = new(8);
+        private static ulong _cachedSceneHandle = ulong.MaxValue;
+        private static ulong _cachedRaidSceneSignature;
         private static bool _sceneScanComplete;
         private static int _sceneScanLastFrame = -1;
         private const int SceneObjectsPerScanSlice = 32;
@@ -254,6 +247,8 @@ namespace Dizzlow.ImpactCue
         private static int _nativeQuestTriggerIndexAttempts;
         private static int _nativeQuestTriggerStablePasses;
         private static float _nextNativeQuestTriggerIndexRetry;
+        private static readonly List<(TriggerWithId Trigger, int Retries)> PendingQuestIds = new();
+        private static float _nextPendingQuestIdRead;
         private static readonly HashSet<int> NativeQuestTriggerInstanceIds = new HashSet<int>();
         private const int MaxNativeQuestTriggerIndexAttempts = 12;
         private const int NativeQuestTriggerStablePassesToStop = 2;
@@ -270,9 +265,9 @@ namespace Dizzlow.ImpactCue
         private static readonly HashSet<string> EligibleExfilNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly List<Component> BlockingRaidUiComponents = new List<Component>(8);
         private static readonly Dictionary<Component, CanvasGroup> BlockingRaidUiCanvasGroups = new Dictionary<Component, CanvasGroup>();
-        private static readonly List<MonoBehaviour> BlockingRaidUiScratch = new List<MonoBehaviour>(64);
+        private static readonly Il2CppSystem.Collections.Generic.List<MonoBehaviour> BlockingRaidUiScratch = new(64);
         private static readonly List<Component> PreDeployUiComponents = new List<Component>(8);
-        private static readonly List<MonoBehaviour> PreDeployUiScratch = new List<MonoBehaviour>(96);
+        private static readonly Il2CppSystem.Collections.Generic.List<MonoBehaviour> PreDeployUiScratch = new(96);
         private static bool _preDeployUiCandidatesResolved;
         private static int _preDeployUiResolveAttempts;
         private static float _nextPreDeployUiResolveAt;
@@ -282,7 +277,6 @@ namespace Dizzlow.ImpactCue
         private static float _nextBlockingUiCandidateRetry;
         private static bool _hudSuppressedByGameUi;
         private static bool _hudSuppressedByBtr;
-        private static bool _btrPassengerLifecycleHooksAvailable;
         private static bool _localBtrStateInitialized;
         private static EPlayerBtrState _lastLocalBtrState = EPlayerBtrState.Outside;
         private static readonly BtrPassengerHudSnapshot BtrPassengerSnapshot = new BtrPassengerHudSnapshot();
@@ -294,7 +288,7 @@ namespace Dizzlow.ImpactCue
         private static float _nextBtrExitRecoveryProbe;
         private static float _nextBtrStateSafetyProbe;
         private static int _btrOutsideSafetyConfirmations;
-        private const float BtrStateSafetyProbeInterval = 0.25f;
+        private const float BtrStateSafetyProbeInterval = 0.12f;
         private const int BtrOutsideSafetyConfirmationsRequired = 2;
         private const float BtrTransitionGraceSeconds = 8f;
         private const float BtrExitRecoveryGraceSeconds = 5f;
@@ -339,7 +333,7 @@ namespace Dizzlow.ImpactCue
         private static readonly List<object> TransitPointsScratch = new List<object>(32);
         private static readonly HashSet<object> TransitRuntimeSeen = new HashSet<object>();
         private static readonly List<object> QuestScratch = new List<object>(64);
-        private static readonly List<QuestDataClass> NativeQuestScratch = new List<QuestDataClass>(64);
+        private static readonly List<QuestStatusData> NativeQuestScratch = new List<QuestStatusData>(64);
         private static readonly List<object> QuestFingerprintScratch = new List<object>(64);
         private static readonly List<object> QuestConditionScratch = new List<object>(64);
         private static readonly HashSet<string> CompletedConditionScratch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -426,7 +420,6 @@ namespace Dizzlow.ImpactCue
         {
             get
             {
-
                 var frame = Time.frameCount;
                 if (_tacticalHudRenderGateFrame == frame)
                     return _tacticalHudRenderGateValue;
@@ -461,16 +454,16 @@ namespace Dizzlow.ImpactCue
 
             try
             {
-                var playerObject = _raidPlayer.gameObject;
-                if (!_raidPlayer.IsYourPlayer || playerObject == null || !playerObject.activeInHierarchy)
+                var currentWorld = Singleton<GameWorld>.Instance;
+                if (currentWorld == null || currentWorld != _raidWorld)
+                    return false;
+
+                var playerObject = LocalPlayerObject(_raidPlayer);
+                if (playerObject == null || !playerObject.activeInHierarchy)
                     return false;
 
                 var scene = playerObject.scene;
-                if (!scene.IsValid() || !scene.isLoaded || scene.handle != _raidSceneHandle)
-                    return false;
-
-                var currentWorld = Singleton<GameWorld>.Instance;
-                if (currentWorld == null || !ReferenceEquals(currentWorld, _raidWorld))
+                if (!scene.IsValid() || !scene.isLoaded || scene.handle.GetRawData() != _raidSceneHandle)
                     return false;
 
                 return true;
@@ -502,11 +495,20 @@ namespace Dizzlow.ImpactCue
             }
         }
 
+        internal static void NotifyGameWorldDisposing(GameWorld world)
+        {
+            if (world == null) return;
+            if (_raidWorld != null ? world != _raidWorld :
+                world != _gameWorldStartedWorld && world != _battleUiWorld) return;
+            SetRaidInactive(true);
+        }
+
         internal static void NotifyGameWorldStarted(GameWorld world)
         {
             if (world == null)
                 return;
 
+            if (_gameWorldStartedWorld != world && _battleUiWorld != world) RaidReadout.Reset();
             _gameWorldStartedWorld = world;
             _gameWorldStartedAt = Time.realtimeSinceStartup;
             _postDeployReadySince = -1f;
@@ -516,7 +518,7 @@ namespace Dizzlow.ImpactCue
 
         internal static void NotifyCompatibilityRuntimeSynchronized(GameWorld world)
         {
-            if (world == null || !_raidActive || _raidWorld == null || !ReferenceEquals(world, _raidWorld))
+            if (world == null || !_raidActive || _raidWorld == null || world != _raidWorld)
                 return;
 
             var now = Time.realtimeSinceStartup;
@@ -657,11 +659,20 @@ namespace Dizzlow.ImpactCue
         {
             _battleUiShowHookAvailable = available;
             if (!available)
+            {
                 _battleUiShownAt = -1f;
+                _battleUiWorld = null;
+            }
         }
 
         internal static void NotifyBattleUiShown(object battleUiInstance)
         {
+            GameWorld world;
+            try { world = Singleton<GameWorld>.Instance; }
+            catch { world = null; }
+            if (world != null && _battleUiWorld != world && _gameWorldStartedWorld != world)
+                RaidReadout.Reset();
+            _battleUiWorld = world;
             _battleUiShownAt = Time.realtimeSinceStartup;
             _postDeployReadySince = -1f;
             _preDeployUiCandidatesResolved = false;
@@ -679,7 +690,6 @@ namespace Dizzlow.ImpactCue
                 BlockingRaidUiComponents.Clear();
                 BlockingRaidUiCanvasGroups.Clear();
             }
-
         }
 
         internal static void Update()
@@ -705,7 +715,7 @@ namespace Dizzlow.ImpactCue
             var wantsBreathTelemetry = statusHudEnabled &&
                 (Plugin.StatusShowHoldBreath == null || Plugin.StatusShowHoldBreath.Value);
             var wantsMagazineHudTelemetry = Plugin.MagazineHudEnabled != null && Plugin.MagazineHudEnabled.Value;
-            var wantsFastWeaponTelemetry = currentWeaponHudEnabled || (statusHudEnabled &&
+            var wantsFastWeaponTelemetry = currentWeaponHudEnabled || wantsMagazineHudTelemetry || Plugin.StatusLowAmmoWarningEnabled.Value || (statusHudEnabled &&
                 (!statusPresetUsesVitals || (Plugin.StatusShowAmmo == null || Plugin.StatusShowAmmo.Value) ||
                  (Plugin.StatusShowFireMode == null || Plugin.StatusShowFireMode.Value) ||
                  (Plugin.StatusShowGrenade == null || Plugin.StatusShowGrenade.Value) ||
@@ -718,9 +728,10 @@ namespace Dizzlow.ImpactCue
             var wantsInventoryTelemetry = (statusHudEnabled &&
                 ((Plugin.StatusShowWeight == null || Plugin.StatusShowWeight.Value) ||
                  (Plugin.StatusShowGrenade == null || Plugin.StatusShowGrenade.Value) ||
-                 wantsCarriedAmmoTelemetry)) || wantsMagazineLooseAmmo;
+                 wantsCarriedAmmoTelemetry)) || wantsMagazineLooseAmmo ||
+                (Plugin.RaidCompassEnabled.Value && Plugin.RequireCompass.Value);
             var wantsWeaponTelemetry = wantsFastWeaponTelemetry || wantsInventoryTelemetry || wantsMagazineHudTelemetry;
-            var wantsStatus = wantsHealthTelemetry || wantsMetabolismTelemetry || wantsStaminaTelemetry || wantsBreathTelemetry || wantsWeaponTelemetry;
+            var wantsStatus = Plugin.CrosshairEnabled.Value || Plugin.ShowRaidKills.Value || Plugin.ShowShots.Value || Plugin.ShowBuffs.Value || Plugin.IncomingDirection.Value || wantsHealthTelemetry || wantsMetabolismTelemetry || wantsStaminaTelemetry || wantsBreathTelemetry || wantsWeaponTelemetry;
             var wantsCompass = Plugin.RaidCompassEnabled != null && Plugin.RaidCompassEnabled.Value;
             var wantsArmorZones = (Plugin.ArmorZonesEnabled != null && Plugin.ArmorZonesEnabled.Value) ||
                                   (Plugin.HudPositionEditMode != null && Plugin.HudPositionEditMode.Value);
@@ -790,7 +801,7 @@ namespace Dizzlow.ImpactCue
             if (wantsCompass)
             {
                 var currentTransitController = _raidWorld != null ? _raidWorld.TransitController : null;
-                if (!ReferenceEquals(currentTransitController, _transitMarkerControllerReference))
+                if (!SameItem(currentTransitController, _transitMarkerControllerReference))
                 {
                     _transitMarkerControllerReference = currentTransitController;
 
@@ -802,6 +813,9 @@ namespace Dizzlow.ImpactCue
 
             var wantsQuestMarkers = wantsCompass &&
                 (Plugin.CompassShowQuests == null || Plugin.CompassShowQuests.Value);
+
+            if (wantsQuestMarkers && PendingQuestIds.Count > 0 && now >= _nextPendingQuestIdRead)
+                RefreshPendingQuestIds(now);
 
             if (wantsQuestMarkers &&
                 _nativeQuestTriggerIndexAttempts < MaxNativeQuestTriggerIndexAttempts &&
@@ -957,7 +971,7 @@ namespace Dizzlow.ImpactCue
                     return false;
                 }
 
-                if (!_hideoutShootingRangeActive || !ReferenceEquals(_hideoutPlayer, player))
+                if (!_hideoutShootingRangeActive || _hideoutPlayer != player)
                     EnterHideoutShootingRange(owner, player, now);
                 else
                     _hideoutPlayerOwner = owner;
@@ -1189,15 +1203,12 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-
         private static void EnterHideoutShootingRange(object owner, Player player, float now)
         {
             _hideoutShootingRangeActive = true;
             _hideoutPlayerOwner = owner;
             _hideoutPlayer = player;
             _cachedMovementContext = player != null ? ReadMember(player, "MovementContext") : null;
-            _cachedPhysical = player != null ? (ReadMember(player, "Physical") ?? ReadMember(player, "physical")) : null;
-            _cachedStamina = ReadMember(_cachedPhysical, "Stamina") ?? ReadMember(_cachedPhysical, "stamina");
             Snapshot.Valid = true;
             Snapshot.IsScav = IsScavPlayer(player);
             CompassMarkers.Clear();
@@ -1232,17 +1243,14 @@ namespace Dizzlow.ImpactCue
             _hideoutPlayerOwner = null;
             _hideoutPlayer = null;
             _cachedMovementContext = null;
-            _cachedPhysical = null;
-            _cachedStamina = null;
             Snapshot.Valid = false;
             Snapshot.HoldingBreath = false;
             Snapshot.OxygenCurrent = 0f;
             Snapshot.OxygenMaximum = 100f;
-            MagazineCandidates.Clear();
-            CompatibleMagazineCandidates.Clear();
             CompatibleMagazineHudRecords.Clear();
             _magazineHudUnderbarrelActive = false;
-            _cachedMagazineInventoryController = null;
+            _lastInstalledMagazine = null;
+            HasCompass = false;
             _cachedWeapon = null;
             _cachedMagazineSlot = null;
             _cachedAmmoSource = null;
@@ -1263,21 +1271,18 @@ namespace Dizzlow.ImpactCue
             LowAmmoWarningManager.ResetObservation();
             ImpactGui.ResetRaidLocationBanner();
             ResetRaidLocationBannerSummary();
-            MagazineCandidates.Clear();
-            CompatibleMagazineCandidates.Clear();
             CompatibleMagazineHudRecords.Clear();
             _magazineHudUnderbarrelActive = false;
-            ReachableMagazineMethods.Clear();
-            _cachedMagazineInventoryController = null;
+            _lastInstalledMagazine = null;
+            HasCompass = false;
             NormalizedCaliberCache.Clear();
-            InventorySummaryItems.Clear();
             AmmoScanSeenIds.Clear();
-            AmmoScanSeenObjects.Clear();
             HudNumericTextCache.ResetForRaidTransition();
             VanillaHudController.Reset();
             DetachExtractStatusHooks();
             DetachQuestEventHooks();
             FactionIconResolver.EndRaid();
+            NativeLevelIcon.Clear();
             Snapshot.Valid = false;
             Snapshot.IsScav = false;
             Snapshot.WeaponValid = false;
@@ -1357,6 +1362,8 @@ namespace Dizzlow.ImpactCue
             _nativeQuestTriggerStablePasses = 0;
             _nextNativeQuestTriggerIndexRetry = 0f;
             NativeQuestTriggerInstanceIds.Clear();
+            PendingQuestIds.Clear();
+            _nextPendingQuestIdRead = 0f;
             _startupQuestConvergenceUntil = 0f;
             _nextStartupQuestRuntimeProbe = 0f;
             _lastStartupStartedQuestCount = -1;
@@ -1410,7 +1417,6 @@ namespace Dizzlow.ImpactCue
             _nextPreDeployUiResolveAt = 0f;
             PreDeployUiComponents.Clear();
             PreDeployUiScratch.Clear();
-            _battleUiType = null;
             _nextBattleUiRootProbe = 0f;
             _cachedWeapon = null;
             _cachedMagazineSlot = null;
@@ -1419,8 +1425,6 @@ namespace Dizzlow.ImpactCue
             _cachedHandsItem = null;
             _cachedCurrentWeaponHudItem = null;
             _cachedMovementContext = null;
-            _cachedPhysical = null;
-            _cachedStamina = null;
             _raidPlayer = null;
             _raidWorld = null;
             RaidRuntimeData.Reset();
@@ -1428,17 +1432,18 @@ namespace Dizzlow.ImpactCue
             _raidActive = false;
             _raidPlayerTemporarilyInactive = false;
             _raidContextLossSince = -1f;
-            _raidSceneHandle = int.MinValue;
+            _raidSceneHandle = ulong.MaxValue;
             _raidReadyCandidateSince = -1f;
             _raidActivatedAt = -1f;
             _battleUiShownAt = -1f;
+            _battleUiWorld = null;
             _postDeployReadySince = -1f;
             _gameWorldStartedAt = -1f;
             _gameWorldStartedWorld = null;
             _raidActivatedWithBattleUiSignal = false;
             _tacticalHudRenderGateFrame = -1;
             _tacticalHudRenderGateValue = false;
-            _cachedSceneHandle = int.MinValue;
+            _cachedSceneHandle = ulong.MaxValue;
             _cachedRaidSceneSignature = 0;
             _sceneScanComplete = false;
             _sceneScanLastFrame = -1;
@@ -1467,6 +1472,12 @@ namespace Dizzlow.ImpactCue
             _runtimeRaidCapturePending = false;
         }
 
+        private static GameObject LocalPlayerObject(Player player)
+        {
+            try { return player != null && player.IsYourPlayer ? player.gameObject : null; }
+            catch (Exception) { return null; }
+        }
+
         private static bool EnsureRaidReady(float now)
         {
             if (_raidActive)
@@ -1486,7 +1497,33 @@ namespace Dizzlow.ImpactCue
                     return false;
                 }
 
-                if (!_btrPassengerLifecycleHooksAvailable || now >= _nextBtrStateSafetyProbe)
+                GameWorld currentWorld = null;
+                try { currentWorld = Singleton<GameWorld>.Instance; }
+                catch { currentWorld = null; }
+
+                if (currentWorld == null || currentWorld != _raidWorld)
+                {
+                    if (currentWorld != null && (_hudSuppressedByBtr || now <= _btrTransitionGraceUntil))
+                    {
+                        _tacticalHudRenderGateFrame = -1;
+                        _tacticalHudRenderGateValue = false;
+                        return false;
+                    }
+
+                    if (TryRestoreRaidContext(_raidPlayer, now, "GameWorld reference changed"))
+                    {
+                        ClearRaidContextLossGrace();
+                        return true;
+                    }
+
+                    if (HoldRaidContextDuringTransientLoss(now, "GameWorld reference changed"))
+                        return false;
+
+                    SetRaidInactive();
+                    return false;
+                }
+
+                if (now >= _nextBtrStateSafetyProbe)
                 {
                     _nextBtrStateSafetyProbe = now + BtrStateSafetyProbeInterval;
                     UpdateLocalBtrHudState(_raidPlayer);
@@ -1499,7 +1536,8 @@ namespace Dizzlow.ImpactCue
                     TryRestoreRaidContext(_raidPlayer, now, "BTR exit recovery probe");
                 }
 
-                if (!_raidPlayer.IsYourPlayer || _raidPlayer.gameObject == null)
+                var playerObject = LocalPlayerObject(_raidPlayer);
+                if (playerObject == null)
                 {
                     if (btrTransition)
                     {
@@ -1521,33 +1559,7 @@ namespace Dizzlow.ImpactCue
                     return false;
                 }
 
-                GameWorld currentWorld = null;
-                try { currentWorld = Singleton<GameWorld>.Instance; }
-                catch { currentWorld = null; }
-
-                if (currentWorld == null || !ReferenceEquals(currentWorld, _raidWorld))
-                {
-                    if (btrTransition)
-                    {
-                        _tacticalHudRenderGateFrame = -1;
-                        _tacticalHudRenderGateValue = false;
-                        return false;
-                    }
-
-                    if (TryRestoreRaidContext(_raidPlayer, now, "GameWorld reference changed"))
-                    {
-                        ClearRaidContextLossGrace();
-                        return true;
-                    }
-
-                    if (HoldRaidContextDuringTransientLoss(now, "GameWorld reference changed"))
-                        return false;
-
-                    SetRaidInactive();
-                    return false;
-                }
-
-                var playerScene = _raidPlayer.gameObject.scene;
+                var playerScene = playerObject.scene;
                 if (!playerScene.IsValid() || !playerScene.isLoaded || IsNonRaidScene(playerScene.name))
                 {
                     if (btrTransition)
@@ -1576,7 +1588,7 @@ namespace Dizzlow.ImpactCue
                     return false;
                 }
 
-                if (playerScene.handle != _raidSceneHandle)
+                if (playerScene.handle.GetRawData() != _raidSceneHandle)
                 {
                     if (btrTransition)
                     {
@@ -1598,7 +1610,7 @@ namespace Dizzlow.ImpactCue
                     return false;
                 }
 
-                if (!_raidPlayer.gameObject.activeInHierarchy)
+                if (!playerObject.activeInHierarchy)
                 {
                     _raidPlayerTemporarilyInactive = true;
                     _tacticalHudRenderGateFrame = -1;
@@ -1639,27 +1651,25 @@ namespace Dizzlow.ImpactCue
             var player = ReadMember(world, "MainPlayer") as Player ??
                          ReadMember(world, "Player") as Player ??
                          ReadMember(world, "LocalPlayer") as Player;
-            if (player != null && player.IsYourPlayer)
-                CombatIntrospection.CacheLocalPlayer(player);
-
-            if (player == null || !player.IsYourPlayer || player.Profile == null ||
-                player.ActiveHealthController == null || player.HandsController == null ||
-                player.gameObject == null || !player.gameObject.activeInHierarchy)
+            var candidate = LocalPlayerObject(player);
+            if (candidate == null || !candidate.activeInHierarchy || player.Profile == null ||
+                player.ActiveHealthController == null || player.HandsController == null)
             {
                 _raidReadyCandidateSince = -1f;
                 return false;
             }
 
-            var scene = player.gameObject.scene;
+            CombatIntrospection.CacheLocalPlayer(player);
+            var scene = candidate.scene;
             if (!scene.IsValid() || !scene.isLoaded || IsNonRaidScene(scene.name))
             {
                 _raidReadyCandidateSince = -1f;
                 return false;
             }
 
-            if (_raidSceneHandle != scene.handle)
+            if (_raidSceneHandle != scene.handle.GetRawData())
             {
-                _raidSceneHandle = scene.handle;
+                _raidSceneHandle = scene.handle.GetRawData();
                 _raidReadyCandidateSince = now;
                 return false;
             }
@@ -1673,40 +1683,21 @@ namespace Dizzlow.ImpactCue
             if (now - _raidReadyCandidateSince < RaidReadyStabilizeSeconds)
                 return false;
 
-            var battleUiSignalReady = false;
-            if (_gameWorldStartedHookAvailable)
+            var battleUiSignalReady = _battleUiShownAt >= 0f && _battleUiWorld == world;
+            if (_gameWorldStartedAt >= 0f && _gameWorldStartedWorld == world)
             {
-                if (_gameWorldStartedAt < 0f || _gameWorldStartedWorld == null ||
-                    !ReferenceEquals(_gameWorldStartedWorld, world) ||
-                    now < _gameWorldStartedAt + PostGameWorldStartedHudGuardSeconds)
+                if (now < _gameWorldStartedAt + PostGameWorldStartedHudGuardSeconds)
                     return false;
-
-                battleUiSignalReady = _battleUiShownAt >= 0f;
             }
-            else if (_battleUiShowHookAvailable)
+            else if (battleUiSignalReady || (player.GameWorld == world && IsRaidGameStarted()))
             {
-
-                var signalAge = _battleUiShownAt >= 0f ? now - _battleUiShownAt : float.MaxValue;
-                var hasCurrentRaidBattleUiSignal = _battleUiShownAt >= 0f &&
-                                                    signalAge >= BattleUiPostShowGuardSeconds;
-
-                if (hasCurrentRaidBattleUiSignal)
-                {
-                    if (!IsPostDeployPlayerViewReady(now))
-                        return false;
-
-                    battleUiSignalReady = true;
-                }
-                else
-                {
-
-                    _postDeployReadySince = -1f;
+                if (now < _battleUiShownAt + BattleUiPostShowGuardSeconds || !IsPostDeployPlayerViewReady(now))
                     return false;
-                }
             }
             else
             {
-                if (!_missingRaidStartHooksWarningLogged)
+                _postDeployReadySince = -1f;
+                if (!_gameWorldStartedHookAvailable && !_battleUiShowHookAvailable && !_missingRaidStartHooksWarningLogged)
                 {
                     _missingRaidStartHooksWarningLogged = true;
                     Plugin.Log?.LogWarning("ImpactCue: no reliable raid-start hook is available; tactical HUD stays hidden to avoid loading-screen HUD flashes.");
@@ -1716,11 +1707,9 @@ namespace Dizzlow.ImpactCue
 
             _raidWorld = world;
             _raidPlayer = player;
-            RaidRuntimeData.ResetForNewRaid(scene.handle);
+            RaidRuntimeData.ResetForNewRaid(_raidSceneHandle);
             _runtimeRaidCapturePending = true;
             _cachedMovementContext = ReadMember(player, "MovementContext");
-            _cachedPhysical = ReadMember(player, "Physical") ?? ReadMember(player, "physical");
-            _cachedStamina = ReadMember(_cachedPhysical, "Stamina") ?? ReadMember(_cachedPhysical, "stamina");
             _raidActive = true;
             _raidPlayerTemporarilyInactive = false;
             _raidContextLossSince = -1f;
@@ -1735,7 +1724,7 @@ namespace Dizzlow.ImpactCue
             Snapshot.GrenadeLabel = string.Empty;
             Snapshot.GrenadeIconKind = GrenadeHudIconKind.Frag;
             _currentRaidMapKey = ResolveCurrentRaidMapKey(world, player, scene.name);
-            ImpactGui.BeginRaidLocationBanner(_currentRaidMapKey, scene.name, scene.handle);
+            ImpactGui.BeginRaidLocationBanner(_currentRaidMapKey, scene.name, _raidSceneHandle);
             _cachedLiveQuestCollection = null;
             _nextLiveQuestCollectionProbe = 0f;
             _nextQuestFingerprintProbe = 0f;
@@ -1770,7 +1759,7 @@ namespace Dizzlow.ImpactCue
             CachedAirdropRuntimeSources.Clear();
             TransitResolvedNameCache.Clear();
             ResolvedTransitNamesByPosition.Clear();
-            _cachedSceneHandle = int.MinValue;
+            _cachedSceneHandle = ulong.MaxValue;
             _cachedRaidSceneSignature = 0;
             _sceneScanComplete = false;
             _sceneScanLastFrame = -1;
@@ -1786,6 +1775,8 @@ namespace Dizzlow.ImpactCue
             _nativeQuestTriggerStablePasses = 0;
             _nextNativeQuestTriggerIndexRetry = 0f;
             NativeQuestTriggerInstanceIds.Clear();
+            PendingQuestIds.Clear();
+            _nextPendingQuestIdRead = 0f;
             _startupQuestConvergenceUntil = 0f;
             _nextStartupQuestRuntimeProbe = 0f;
             _lastStartupStartedQuestCount = -1;
@@ -1805,13 +1796,27 @@ namespace Dizzlow.ImpactCue
             TryBuildNativeQuestTriggerIndex(now, true);
             EnsureQuestLootIndexStarted(world);
 
-            Plugin.Debug("Tactical HUD activated after raid world/player stabilization.");
+            var source = _gameWorldStartedWorld == world ? "GameWorld" :
+                battleUiSignalReady ? "battle screen" : "game status";
+            Plugin.Log?.LogInfo("ImpactCue raid HUD active via " + source + ".");
             return true;
+        }
+
+        private static bool IsRaidGameStarted()
+        {
+            try
+            {
+                var game = Singleton<AbstractGame>.Instance;
+                return game != null && game.Status == GameStatus.Started;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static bool IsPostDeployPlayerViewReady(float now)
         {
-
             if (!_preDeployUiCandidatesResolved ||
                 (PreDeployUiComponents.Count == 0 &&
                  _preDeployUiResolveAttempts < PreDeployUiMaxResolveAttempts &&
@@ -1827,7 +1832,7 @@ namespace Dizzlow.ImpactCue
             }
 
             var knownCountdown = PreDeployUiComponents.Count > 0;
-            if (!knownCountdown)
+            if (!knownCountdown && !IsRaidGameStarted())
             {
                 var signalAge = _battleUiShownAt >= 0f ? now - _battleUiShownAt : 0f;
                 if (signalAge < BattleUiUnknownCountdownFallbackSeconds)
@@ -1913,7 +1918,6 @@ namespace Dizzlow.ImpactCue
 
         private static bool IsHiddenByCanvasGroup(Transform transform)
         {
-
             for (var current = transform; current != null; current = current.parent)
             {
                 var canvasGroup = current.GetComponent<CanvasGroup>();
@@ -1989,12 +1993,7 @@ namespace Dizzlow.ImpactCue
 
             try
             {
-                if (_battleUiType == null)
-                    _battleUiType = typeof(GameWorld).Assembly.GetType("EFT.UI.EftBattleUIScreen", false);
-                if (_battleUiType == null)
-                    return;
-
-                var screens = Resources.FindObjectsOfTypeAll(_battleUiType);
+                var screens = Resources.FindObjectsOfTypeAll<EFT.UI.EftBattleUIScreen>();
                 for (var i = 0; i < screens.Length; i++)
                 {
                     var component = screens[i] as Component;
@@ -2012,55 +2011,6 @@ namespace Dizzlow.ImpactCue
             {
                 _battleUiRoot = null;
             }
-        }
-
-        internal static void SetBtrPassengerLifecycleHookAvailable(bool available)
-        {
-            _btrPassengerLifecycleHooksAvailable = available;
-            _nextBtrStateSafetyProbe = 0f;
-        }
-
-        internal static void NotifyLocalBtrPassengerAttached(Player player, BTRSide side, int placeId)
-        {
-            if (player == null || !player.IsYourPlayer)
-                return;
-
-            var passengerHudEnabled = ShouldRefreshBtrPassengerSnapshot();
-            if (passengerHudEnabled)
-                CacheLocalBtrPassenger(side, placeId);
-            else
-                ResetBtrPassengerSnapshot();
-
-            _hudSuppressedByBtr = true;
-            _localBtrStateInitialized = true;
-            _lastLocalBtrState = ReadLocalBtrState(player);
-            var now = Time.realtimeSinceStartup;
-            _btrTransitionGraceUntil = now + BtrTransitionGraceSeconds;
-            _nextBtrExitRecoveryProbe = 0f;
-            _nextBtrStateSafetyProbe = now + BtrStateSafetyProbeInterval;
-            _btrOutsideSafetyConfirmations = 0;
-            _tacticalHudRenderGateFrame = -1;
-            _tacticalHudRenderGateValue = false;
-
-            if (_raidPlayer == null || !ReferenceEquals(_raidPlayer, player))
-                _raidPlayer = player;
-
-            if (passengerHudEnabled)
-                RefreshBtrPassengerSnapshot(player);
-
-            Plugin.Debug("ImpactCue BTR passenger attached; persistent HUD render gate suspended.");
-        }
-
-        internal static void NotifyLocalBtrPassengerDetached(Player player)
-        {
-            if (player == null || !player.IsYourPlayer)
-                return;
-
-            _btrOutsideSafetyConfirmations = 0;
-            ResetBtrPassengerSnapshot();
-            RecoverHudAfterBtrExit(player);
-            _nextBtrStateSafetyProbe = Time.realtimeSinceStartup + BtrStateSafetyProbeInterval;
-            Plugin.Debug("ImpactCue BTR passenger detached; persistent HUD render gate re-armed.");
         }
 
         private static bool ShouldRefreshBtrPassengerSnapshot()
@@ -2229,7 +2179,7 @@ namespace Dizzlow.ImpactCue
                 return;
             }
 
-            if (_btrPassengerLifecycleHooksAvailable && _hudSuppressedByBtr &&
+            if (_hudSuppressedByBtr &&
                 state == EPlayerBtrState.Outside && _lastLocalBtrState != EPlayerBtrState.Outside)
             {
                 _btrOutsideSafetyConfirmations++;
@@ -2291,12 +2241,11 @@ namespace Dizzlow.ImpactCue
         {
             LowAmmoWarningManager.ResetObservation();
             ResetBtrPassengerSnapshot();
-            MagazineCandidates.Clear();
-            CompatibleMagazineCandidates.Clear();
             CompatibleMagazineHudRecords.Clear();
             _magazineHudUnderbarrelActive = false;
             _nextMagazineHudRefresh = 0f;
-            _cachedMagazineInventoryController = null;
+            _lastInstalledMagazine = null;
+            HasCompass = false;
             var now = Time.realtimeSinceStartup;
             if (!TryRestoreRaidContext(player, now, "BTR RemovePassenger recovery"))
                 TryRebindLocalPlayerAfterBtr(player);
@@ -2328,8 +2277,6 @@ namespace Dizzlow.ImpactCue
             _cachedHandsItem = null;
             _cachedCurrentWeaponHudItem = null;
             _cachedMovementContext = _raidPlayer != null ? ReadMember(_raidPlayer, "MovementContext") : null;
-            _cachedPhysical = _raidPlayer != null ? (ReadMember(_raidPlayer, "Physical") ?? ReadMember(_raidPlayer, "physical")) : null;
-            _cachedStamina = ReadMember(_cachedPhysical, "Stamina") ?? ReadMember(_cachedPhysical, "stamina");
             _cachedFireModeHash = int.MinValue;
 
             AdoptCurrentRaidSceneAfterBtrExit();
@@ -2365,53 +2312,46 @@ namespace Dizzlow.ImpactCue
             try { current = GamePlayerOwner.MyPlayer; }
             catch { current = null; }
 
-            if (current == null || !current.IsYourPlayer || current.gameObject == null)
+            var playerObject = LocalPlayerObject(current);
+            if (playerObject == null)
             {
-                try
-                {
-                    current = ReadMember(world, "MainPlayer") as Player ??
-                              ReadMember(world, "Player") as Player ??
-                              ReadMember(world, "LocalPlayer") as Player;
-                }
-                catch
-                {
-                    current = null;
-                }
+                current = ReadMember(world, "MainPlayer") as Player ??
+                          ReadMember(world, "Player") as Player ??
+                          ReadMember(world, "LocalPlayer") as Player;
+                playerObject = LocalPlayerObject(current);
             }
-
-            var cachedWorldMatches = _raidWorld != null && ReferenceEquals(_raidWorld, world);
-            if ((current == null || !current.IsYourPlayer || current.gameObject == null) && cachedWorldMatches)
+            if (playerObject == null && _raidWorld != null && _raidWorld == world)
+            {
                 current = fallbackPlayer;
-            if (current == null || !current.IsYourPlayer || current.gameObject == null)
-                return false;
+                playerObject = LocalPlayerObject(current);
+            }
+            if (playerObject == null) return false;
 
-            var scene = current.gameObject.scene;
+            var scene = playerObject.scene;
             if (!scene.IsValid() || !scene.isLoaded || IsNonRaidScene(scene.name))
                 return false;
 
-            var contextWasLost = !_raidActive || _raidWorld == null || !ReferenceEquals(_raidWorld, world);
+            var contextWasLost = !_raidActive || _raidWorld == null || _raidWorld != world;
             _raidWorld = world;
             _raidPlayer = current;
-            _raidSceneHandle = scene.handle;
+            _raidSceneHandle = scene.handle.GetRawData();
             _raidActive = true;
             _raidPlayerTemporarilyInactive = false;
             Snapshot.Valid = true;
             Snapshot.IsScav = IsScavPlayer(current);
             _raidContextLossSince = -1f;
             _cachedMovementContext = ReadMember(current, "MovementContext");
-            _cachedPhysical = ReadMember(current, "Physical") ?? ReadMember(current, "physical");
-            _cachedStamina = ReadMember(_cachedPhysical, "Stamina") ?? ReadMember(_cachedPhysical, "stamina");
 
             if (!contextWasLost)
                 return true;
 
-            RaidRuntimeData.ResetForNewRaid(scene.handle);
+            RaidRuntimeData.ResetForNewRaid(_raidSceneHandle);
             _runtimeRaidCapturePending = true;
             _raidHeavyWorkEarliestAt = now;
             _raidActivatedAt = now;
             _raidActivatedWithBattleUiSignal = true;
             _currentRaidMapKey = ResolveCurrentRaidMapKey(world, current, scene.name);
-            ImpactGui.BeginRaidLocationBanner(_currentRaidMapKey, scene.name, scene.handle);
+            ImpactGui.BeginRaidLocationBanner(_currentRaidMapKey, scene.name, _raidSceneHandle);
             FactionIconResolver.BeginRaid(now + 0.25f);
 
             EligibleExfils.Clear();
@@ -2477,10 +2417,10 @@ namespace Dizzlow.ImpactCue
                 if (!scene.IsValid() || !scene.isLoaded || IsNonRaidScene(scene.name))
                     return;
 
-                if (_raidSceneHandle != scene.handle)
+                if (_raidSceneHandle != scene.handle.GetRawData())
                 {
-                    _raidSceneHandle = scene.handle;
-                    _cachedSceneHandle = int.MinValue;
+                    _raidSceneHandle = scene.handle.GetRawData();
+                    _cachedSceneHandle = ulong.MaxValue;
                     _cachedRaidSceneSignature = 0;
                     _sceneScanComplete = false;
                     _sceneScanLastFrame = -1;
@@ -2489,7 +2429,7 @@ namespace Dizzlow.ImpactCue
                     SceneScanStack.Clear();
                     SceneScanComponents.Clear();
                     SceneBehaviours.Clear();
-                    Plugin.Debug("ImpactCue adopted local-player raid scene after BTR exit: " + scene.handle);
+                    Plugin.Debug("ImpactCue adopted local-player raid scene after BTR exit: " + scene.handle.GetRawData());
                 }
             }
             catch
@@ -2527,10 +2467,10 @@ namespace Dizzlow.ImpactCue
                 return;
 
             var scene = current.gameObject.scene;
-            if (!scene.IsValid() || !scene.isLoaded || scene.handle != _raidSceneHandle)
+            if (!scene.IsValid() || !scene.isLoaded || scene.handle.GetRawData() != _raidSceneHandle)
                 return;
 
-            if (!ReferenceEquals(current, _raidPlayer))
+            if (current != _raidPlayer)
             {
                 _raidPlayer = current;
                 Plugin.Debug("ImpactCue rebound local player reference after BTR exit.");
@@ -2577,7 +2517,6 @@ namespace Dizzlow.ImpactCue
 
             if (_battleUiRoot == null)
             {
-
                 if (now < _raidHeavyWorkEarliestAt)
                 {
                     _hudSuppressedByGameUi = false;
@@ -2649,7 +2588,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return false;
@@ -2668,7 +2606,6 @@ namespace Dizzlow.ImpactCue
 
             try
             {
-
                 BlockingRaidUiScratch.Clear();
                 _battleUiRoot.GetComponentsInChildren(true, BlockingRaidUiScratch);
             }
@@ -2818,19 +2755,12 @@ namespace Dizzlow.ImpactCue
 
             try
             {
-                var players =
-                    ReadMember(world, "RegisteredPlayers") ??
-                    ReadMember(world, "AllAlivePlayersList") ??
-                    ReadMember(world, "AllAlivePlayers") ??
-                    ReadMember(world, "AllPlayers") ??
-                    ReadMember(world, "Players");
-
-                if (players == null || players is string || !(players is IEnumerable enumerable))
-                    return 0;
+                var players = world.AllAlivePlayersList;
+                if (players == null) return 0;
 
                 var count = 0;
                 var inspected = 0;
-                foreach (var actor in enumerable)
+                foreach (var actor in players)
                 {
                     if (actor == null)
                         continue;
@@ -2900,17 +2830,16 @@ namespace Dizzlow.ImpactCue
                    name.Contains("preloader") || name.Contains("loading") || name.Contains("hideout");
         }
 
-        private static void SetRaidInactive()
+        private static void SetRaidInactive(bool disposing = false)
         {
             LowAmmoWarningManager.ResetObservation();
             ImpactGui.ResetRaidLocationBanner();
             ResetRaidLocationBannerSummary();
-            MagazineCandidates.Clear();
-            CompatibleMagazineCandidates.Clear();
             CompatibleMagazineHudRecords.Clear();
             _magazineHudUnderbarrelActive = false;
             _nextMagazineHudRefresh = 0f;
-            _cachedMagazineInventoryController = null;
+            _lastInstalledMagazine = null;
+            HasCompass = false;
             DetachExtractStatusHooks();
             DetachQuestEventHooks();
             FactionIconResolver.EndRaid();
@@ -2923,9 +2852,16 @@ namespace Dizzlow.ImpactCue
             _dynamicMarkerStateCycleActive = false;
             _dynamicMarkerStateCursor = 0;
 
-            if (!_raidActive && !Snapshot.Valid && CompassMarkers.Count == 0)
+            if (!disposing && !_raidActive && !Snapshot.Valid && CompassMarkers.Count == 0)
                 return;
 
+            _raidPlayerTemporarilyInactive = false;
+            NormalizedCaliberCache.Clear();
+            AmmoScanSeenIds.Clear();
+            HudNumericTextCache.ResetForRaidTransition();
+            ImpactGui.ClearFeedMeasurements();
+            NativeLevelIcon.Clear();
+            ArmorZoneHud.Clear();
             CombatRuntime.Reset();
 
             _raidActive = false;
@@ -2942,11 +2878,10 @@ namespace Dizzlow.ImpactCue
             _cachedHandsItem = null;
             _cachedCurrentWeaponHudItem = null;
             _cachedMovementContext = null;
-            _cachedPhysical = null;
-            _cachedStamina = null;
             _raidReadyCandidateSince = -1f;
             _raidActivatedAt = -1f;
             _battleUiShownAt = -1f;
+            _battleUiWorld = null;
             _postDeployReadySince = -1f;
             _gameWorldStartedAt = -1f;
             _gameWorldStartedWorld = null;
@@ -3011,6 +2946,8 @@ namespace Dizzlow.ImpactCue
             _nativeQuestTriggerStablePasses = 0;
             _nextNativeQuestTriggerIndexRetry = 0f;
             NativeQuestTriggerInstanceIds.Clear();
+            PendingQuestIds.Clear();
+            _nextPendingQuestIdRead = 0f;
             _startupQuestConvergenceUntil = 0f;
             _nextStartupQuestRuntimeProbe = 0f;
             _lastStartupStartedQuestCount = -1;
@@ -3059,7 +2996,7 @@ namespace Dizzlow.ImpactCue
             _nextPreDeployUiResolveAt = 0f;
             PreDeployUiComponents.Clear();
             PreDeployUiScratch.Clear();
-            _cachedSceneHandle = int.MinValue;
+            _cachedSceneHandle = ulong.MaxValue;
             _cachedRaidSceneSignature = 0;
             _sceneScanComplete = false;
             _sceneScanLastFrame = -1;
@@ -3070,6 +3007,7 @@ namespace Dizzlow.ImpactCue
             SceneBehaviours.Clear();
             _raidHeavyWorkEarliestAt = 0f;
             _runtimeRaidCapturePending = false;
+            VanillaHudController.Reset();
         }
 
         private static void RefreshHealth(Player player)
@@ -3085,8 +3023,8 @@ namespace Dizzlow.ImpactCue
                 for (var i = 0; i < HealthParts.Length; i++)
                 {
                     var value = controller.GetBodyPartHealth(HealthParts[i]);
-                    current += ReadNumericMember(value, CurrentValueMemberNames);
-                    maximum += ReadNestedNumericMember(value, MaximumValueMemberNames);
+                    current += value.Current;
+                    maximum += value.Maximum;
                 }
 
                 if (maximum > 0.01f)
@@ -3094,7 +3032,6 @@ namespace Dizzlow.ImpactCue
                     Snapshot.HealthCurrent = Mathf.Max(0f, current);
                     Snapshot.HealthMaximum = maximum;
                 }
-
             }
             catch (Exception ex)
             {
@@ -3111,13 +3048,13 @@ namespace Dizzlow.ImpactCue
                     return;
 
                 var energy = controller.Energy;
-                Snapshot.EnergyCurrent = ReadNumericMember(energy, CurrentValueMemberNames);
-                var energyMaximum = ReadNestedNumericMember(energy, MaximumValueMemberNames);
+                Snapshot.EnergyCurrent = energy.Current;
+                var energyMaximum = energy.Maximum;
                 Snapshot.EnergyMaximum = energyMaximum > 0.01f ? energyMaximum : 100f;
 
                 var hydration = controller.Hydration;
-                Snapshot.HydrationCurrent = ReadNumericMember(hydration, CurrentValueMemberNames);
-                var hydrationMaximum = ReadNestedNumericMember(hydration, MaximumValueMemberNames);
+                Snapshot.HydrationCurrent = hydration.Current;
+                var hydrationMaximum = hydration.Maximum;
                 Snapshot.HydrationMaximum = hydrationMaximum > 0.01f ? hydrationMaximum : 100f;
             }
             catch (Exception ex)
@@ -3128,159 +3065,27 @@ namespace Dizzlow.ImpactCue
 
         private static void RefreshHoldingBreath(Player player)
         {
-            Snapshot.HoldingBreath = false;
-            Snapshot.OxygenCurrent = 0f;
+            var physical = player?.Physical;
+            var hands = physical?.HandsStamina;
+            Snapshot.HoldingBreath = physical != null && physical.HoldingBreath && hands != null;
             Snapshot.OxygenMaximum = 100f;
-            if (player == null)
-                return;
-
-            try
-            {
-                var physical = ReadMember(player, "Physical") ?? ReadMember(player, "physical");
-                _cachedPhysical = physical;
-
-                var holdingBreath = TryReadBoolMember(physical, HoldingBreathMemberNames);
-                if (holdingBreath.HasValue)
-                {
-                    Snapshot.HoldingBreath = holdingBreath.Value;
-                }
-                else
-                {
-                    var movementContext = ReadMember(player, "MovementContext") ?? ReadMember(player, "movementContext");
-                    _cachedMovementContext = movementContext;
-
-                    var fallback = TryInvokeNoArgs(movementContext, "IsHoldingBreath");
-                    if (fallback is bool value)
-                        Snapshot.HoldingBreath = value;
-                }
-
-                var oxygen = ReadMember(physical, "Oxygen") ?? ReadMember(physical, "oxygen");
-                if (oxygen == null)
-                    return;
-
-                var hasMaximum = TryReadBreathNumericMember(oxygen, StaminaMaximumMemberNames, out var maximum) && maximum > 0.01f;
-                maximum = hasMaximum ? maximum : 100f;
-                var hasNormal = TryReadBreathNumericMember(oxygen, StaminaNormalValueMemberNames, out var normal) &&
-                                normal >= 0f && normal <= 1.001f;
-                var current = 0f;
-                if (hasNormal)
-                    current = Mathf.Clamp01(normal) * maximum;
-                else
-                    TryReadBreathNumericMember(oxygen, CurrentValueMemberNames, out current);
-
-                Snapshot.OxygenMaximum = maximum;
-                Snapshot.OxygenCurrent = Mathf.Clamp(current, 0f, Snapshot.OxygenMaximum);
-            }
-            catch
-            {
-                Snapshot.HoldingBreath = false;
-                Snapshot.OxygenCurrent = 0f;
-                Snapshot.OxygenMaximum = 100f;
-                _cachedPhysical = null;
-                _cachedMovementContext = null;
-            }
-        }
-
-        private static bool TryReadBreathNumericMember(object instance, string[] names, out float number)
-        {
-            number = 0f;
-            if (instance == null)
-                return false;
-            for (var i = 0; i < names.Length; i++)
-            {
-                if (TryReadBreathNumber(ReadMember(instance, names[i]), out number))
-                    return true;
-            }
-            return false;
-        }
-
-        private static bool TryReadBreathNumber(object value, out float number)
-        {
-            number = 0f;
-            for (var depth = 0; value != null && depth < 3; depth++)
-            {
-                var type = value.GetType();
-                if (!type.IsEnum)
-                {
-                    switch (Type.GetTypeCode(type))
-                    {
-                        case TypeCode.SByte:
-                        case TypeCode.Byte:
-                        case TypeCode.Int16:
-                        case TypeCode.UInt16:
-                        case TypeCode.Int32:
-                        case TypeCode.UInt32:
-                        case TypeCode.Int64:
-                        case TypeCode.UInt64:
-                        case TypeCode.Single:
-                        case TypeCode.Double:
-                        case TypeCode.Decimal:
-                            try
-                            {
-                                var converted = Convert.ToSingle(value);
-                                if (!float.IsNaN(converted) && !float.IsInfinity(converted))
-                                {
-                                    number = converted;
-                                    return true;
-                                }
-                            }
-                            catch { }
-                            return false;
-                    }
-                }
-                value = ReadMember(value, "Current") ?? ReadMember(value, "Value");
-            }
-            return false;
+            Snapshot.OxygenCurrent = hands == null ? 0f : 100f * ImpactCore.HandRatio(
+                hands.Current, hands.TotalCapacity?.Value ?? 0f, hands.NormalValue);
         }
 
         private static void RefreshStamina(Player player)
         {
-            try
+            var stamina = player?.Physical?.Stamina;
+            if (stamina == null)
             {
-                var physical = _cachedPhysical;
-                if (physical == null)
-                {
-                    physical = ReadMember(player, "Physical") ?? ReadMember(player, "physical");
-                    _cachedPhysical = physical;
-                }
-
-                var stamina = _cachedStamina;
-                if (stamina == null)
-                {
-                    stamina = ReadMember(physical, "Stamina") ?? ReadMember(physical, "stamina");
-                    _cachedStamina = stamina;
-                }
-                if (stamina == null)
-                    return;
-
-                var current = ReadNumericMember(stamina, CurrentValueMemberNames);
-                var maximum = ReadNestedNumericMember(stamina, StaminaMaximumMemberNames);
-
-                if (maximum <= 0.01f)
-                    maximum = ReadNumericMember(physical, StaminaCapacityMemberNames);
-
-                var normal = -1f;
-                if (current <= 0f || maximum <= 0.01f)
-                    normal = ReadNumericMember(stamina, StaminaNormalValueMemberNames);
-
-                if (current <= 0f && normal >= 0f && normal <= 1.001f && maximum > 0.01f)
-                    current = normal * maximum;
-
-                if (maximum <= 0.01f && normal >= 0f && normal <= 1.001f)
-                {
-                    maximum = 100f;
-                    current = normal * maximum;
-                }
-
-                Snapshot.StaminaMaximum = maximum > 0.01f ? maximum : 100f;
-                Snapshot.StaminaCurrent = Mathf.Clamp(current, 0f, Snapshot.StaminaMaximum);
+                Snapshot.StaminaCurrent = 0f;
+                Snapshot.StaminaMaximum = 100f;
+                return;
             }
-            catch (Exception ex)
-            {
-                _cachedPhysical = null;
-                _cachedStamina = null;
-                Plugin.Debug("Player stamina read failed: " + ex.GetType().Name + ": " + ex.Message);
-            }
+            var max = stamina.TotalCapacity?.Value ?? 0f;
+            Snapshot.StaminaMaximum = max > 0f ? max : 100f;
+            Snapshot.StaminaCurrent = Snapshot.StaminaMaximum *
+                ImpactCore.HandRatio(stamina.Current, max, stamina.NormalValue);
         }
 
         private static void RefreshWeapon(Player player, bool refreshInventory, bool refreshMagazineHud, bool magazineHudEnabled)
@@ -3300,17 +3105,16 @@ namespace Dizzlow.ImpactCue
                 RefreshHeldGrenadeLabel(heldItem);
                 RefreshCurrentHeldItemIdentity(heldItem);
 
-                if (!(heldItem is Weapon weapon))
+                if (AsItem<Weapon>(heldItem) is not { } weapon)
                 {
-                    MagazineCandidates.Clear();
-                    CompatibleMagazineCandidates.Clear();
-                CompatibleMagazineHudRecords.Clear();
+                    CompatibleMagazineHudRecords.Clear();
                     _magazineHudUnderbarrelActive = false;
-                    if (refreshInventory)
+                    if (refreshInventory || refreshMagazineHud || _cachedWeapon != null)
                         ApplyInventorySummary(ScanInventorySummary(player, null, string.Empty, false));
 
                     ClearWeaponSnapshot(false);
                     _cachedWeapon = null;
+                    _lastInstalledMagazine = null;
                     _cachedMagazineSlot = null;
                     _cachedAmmoSource = null;
                     _lastKnownMagazineCapacity = 0;
@@ -3319,22 +3123,7 @@ namespace Dizzlow.ImpactCue
                     return;
                 }
 
-                var weaponChanged = _cachedWeapon == null || !ReferenceEquals(_cachedWeapon, weapon);
-                var magazineControllerChanged = false;
-                if (magazineHudEnabled &&
-                    (refreshMagazineHud || refreshInventory || weaponChanged ||
-                     _cachedMagazineInventoryController == null))
-                {
-                    var previousController = _cachedMagazineInventoryController;
-                    _cachedMagazineInventoryController = ResolveCurrentPlayerInventoryController(player);
-                    magazineControllerChanged = !ReferenceEquals(previousController, _cachedMagazineInventoryController);
-                    if (magazineControllerChanged || _cachedMagazineInventoryController == null)
-                    {
-                        MagazineCandidates.Clear();
-                        CompatibleMagazineCandidates.Clear();
-                        CompatibleMagazineHudRecords.Clear();
-                    }
-                }
+                var weaponChanged = _cachedWeapon == null || !SameItem(_cachedWeapon, weapon);
                 if (weaponChanged)
                 {
                     _lastKnownMagazineCapacity = 0;
@@ -3342,8 +3131,8 @@ namespace Dizzlow.ImpactCue
                 }
                 _cachedWeapon = weapon;
                 var magazine = weapon.GetCurrentMagazine();
-                if (magazineHudEnabled && (weaponChanged || magazineControllerChanged || refreshInventory || refreshMagazineHud))
-                    RefreshMagazineCandidates(_cachedMagazineInventoryController, magazine);
+                var magazineChanged = !SameItem(_lastInstalledMagazine, magazine);
+                _lastInstalledMagazine = magazine;
                 if (weaponChanged || string.IsNullOrWhiteSpace(Snapshot.WeaponName))
                     RefreshWeaponIdentity(weapon);
 
@@ -3353,8 +3142,8 @@ namespace Dizzlow.ImpactCue
 
                 try
                 {
-                    var launcherModeValue = TryInvokeNoArgs(player.HandsController, "IsInLauncherMode");
-                    if (launcherModeValue is bool launcherMode && launcherMode)
+                    var firearm = player.HandsController?.TryCast<Player.FirearmController>();
+                    if (firearm != null && firearm.IsInLauncherMode())
                     {
                         var launcher = weapon.GetUnderbarrelWeapon();
                         if (launcher != null)
@@ -3363,14 +3152,10 @@ namespace Dizzlow.ImpactCue
                             activeAmmoSource = launcher;
                             inventoryMagazine = null;
 
-                            var launcherCountValue = TryInvokeNoArgs(launcher, "GetCurrentMagazineCount");
-                            Snapshot.MagazineAmmo = Math.Max(0, ConvertToInt(launcherCountValue));
-                            if (Snapshot.MagazineAmmo <= 0)
-                                Snapshot.MagazineAmmo = Math.Max(0, ReadIntMember(launcher, "ChamberAmmoCount", "ShellsInLauncherCount"));
-
-                            Snapshot.MagazineCapacity = CountContainerEntries(ReadMember(launcher, "Chambers"));
-                            if (Snapshot.MagazineCapacity <= 0)
-                                Snapshot.MagazineCapacity = Math.Max(0, ReadIntMember(launcher, "MaxCount", "Capacity"));
+                            Snapshot.MagazineAmmo = Math.Max(0, launcher.GetCurrentMagazineCount());
+                            if (Snapshot.MagazineAmmo == 0)
+                                Snapshot.MagazineAmmo = Math.Max(0, launcher.ChamberAmmoCount);
+                            Snapshot.MagazineCapacity = launcher.Chambers?.Length ?? 0;
 
                             Snapshot.ChamberAmmo = 0;
                             Snapshot.FireMode = "SINGLE";
@@ -3390,17 +3175,10 @@ namespace Dizzlow.ImpactCue
                     weapon.ReloadMode != Weapon.EReloadMode.OnlyBarrel;
                 if (usingUnderbarrel)
                 {
-                    MagazineCandidates.Clear();
-                    CompatibleMagazineCandidates.Clear();
                     CompatibleMagazineHudRecords.Clear();
                 }
-                else if (magazineHudEnabled && magazineHudUnderbarrelChanged &&
-                         !(weaponChanged || magazineControllerChanged || refreshInventory))
-                {
-                    RefreshMagazineCandidates(_cachedMagazineInventoryController, magazine);
-                }
 
-                var ammoSourceChanged = _cachedAmmoSource == null || !ReferenceEquals(_cachedAmmoSource, activeAmmoSource);
+                var ammoSourceChanged = _cachedAmmoSource == null || !SameItem(_cachedAmmoSource, activeAmmoSource);
                 if (ammoSourceChanged)
                 {
                     _cachedAmmoSource = activeAmmoSource;
@@ -3482,7 +3260,7 @@ namespace Dizzlow.ImpactCue
                     }
                 }
 
-                if (refreshInventory || weaponChanged || ammoSourceChanged || string.IsNullOrEmpty(Snapshot.AmmoLabel))
+                if (refreshInventory || weaponChanged || magazineChanged || ammoSourceChanged || refreshMagazineHud || magazineHudUnderbarrelChanged)
                 {
                     var caliber = ResolveCarriedAmmoCaliber(activeAmmoSource, inventoryMagazine);
                     Snapshot.AmmoLabel = ResolveAmmoLabel(activeAmmoSource, inventoryMagazine, caliber);
@@ -3500,97 +3278,6 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-        private static void RefreshMagazineCandidates(object controller, Magazine installedMagazine)
-        {
-            MagazineCandidates.Clear();
-            CompatibleMagazineCandidates.Clear();
-            CompatibleMagazineHudRecords.Clear();
-            if (_magazineHudUnderbarrelActive || controller == null)
-                return;
-
-            try
-            {
-                var controllerType = controller.GetType();
-                if (!ReachableMagazineMethods.TryGetValue(controllerType, out var method))
-                {
-                    var getter = typeof(Weapon).GetMethod("GetCurrentMagazine", AnyInstance, null, Type.EmptyTypes, null);
-                    if (getter != null && getter.ReturnType != typeof(void))
-                    {
-                        var candidates = GetCachedMethods(controllerType, "GetReachableItemsOfType", 1);
-                        for (var i = 0; i < candidates.Length; i++)
-                        {
-                            var candidate = candidates[i];
-                            if (!candidate.IsGenericMethodDefinition || candidate.GetGenericArguments().Length != 1)
-                                continue;
-                            var predicateType = candidate.GetParameters()[0].ParameterType;
-                            if (!predicateType.IsGenericType || predicateType.GetGenericTypeDefinition() != typeof(Predicate<>) ||
-                                predicateType.GetGenericArguments()[0] != candidate.GetGenericArguments()[0])
-                                continue;
-                            method = candidate.MakeGenericMethod(getter.ReturnType);
-                            break;
-                        }
-                    }
-                    ReachableMagazineMethods[controllerType] = method;
-                }
-
-                if (method == null)
-                    return;
-
-                var reachable = method.Invoke(controller, ReachableMagazineArguments) as IEnumerable;
-                if (reachable == null)
-                    return;
-                foreach (var magazine in reachable)
-                {
-                    if (magazine != null)
-                        MagazineCandidates.Add(magazine);
-                }
-
-                if (!(_cachedMagazineSlot is Slot magazineSlot) || !(controller is ItemController itemController))
-                    return;
-
-                var installedMagazineId = installedMagazine != null ? installedMagazine.Id : null;
-
-                for (var i = 0; i < MagazineCandidates.Count; i++)
-                {
-                    if (!(MagazineCandidates[i] is Magazine magazine))
-                        continue;
-
-                    if (installedMagazine != null &&
-                        (ReferenceEquals(magazine, installedMagazine) ||
-                         (!string.IsNullOrEmpty(installedMagazineId) && string.Equals(magazine.Id, installedMagazineId, StringComparison.Ordinal))))
-                        continue;
-
-                    if (!ItemManipulator.CheckMoveIgnoringTargetItem(magazine, magazineSlot, itemController).Succeeded)
-                        continue;
-
-                    var record = new MagazineHudRecord
-                    {
-                        Ammo = magazine.Count,
-                        Capacity = magazine.MaxCount,
-                        ItemId = magazine.Id ?? string.Empty,
-                        TemplateId = magazine.StringTemplateId ?? string.Empty
-                    };
-                    CompatibleMagazineCandidates.Add(magazine);
-                    CompatibleMagazineHudRecords.Add(record);
-                }
-            }
-            catch (Exception ex)
-            {
-                MagazineCandidates.Clear();
-                CompatibleMagazineCandidates.Clear();
-                CompatibleMagazineHudRecords.Clear();
-                Plugin.Debug("Magazine HUD candidate read failed: " + ex.GetType().Name + ": " + ex.Message);
-            }
-        }
-
-        private static object ResolveCurrentPlayerInventoryController(Player player)
-        {
-            if (player == null)
-                return null;
-
-            return ReadMember(player, "InventoryController");
-        }
-
         private static object ResolveCurrentWeaponMagazineSlot(Weapon weapon)
         {
             if (weapon == null)
@@ -3605,32 +3292,6 @@ namespace Dizzlow.ImpactCue
                 Plugin.Debug("Magazine HUD slot read failed: " + ex.GetType().Name + ": " + ex.Message);
                 return null;
             }
-        }
-
-        private static int ConvertToInt(object value)
-        {
-            if (value == null)
-                return 0;
-            try { return Convert.ToInt32(value); }
-            catch { return 0; }
-        }
-
-        private static int CountContainerEntries(object container)
-        {
-            if (container == null)
-                return 0;
-            if (container is Array array)
-                return array.Length;
-            if (container is ICollection collection)
-                return collection.Count;
-            if (container is IEnumerable enumerable && !(container is string))
-            {
-                var count = 0;
-                foreach (var ignored in enumerable)
-                    count++;
-                return count;
-            }
-            return ReadIntMember(container, "Length", "Count");
         }
 
         private static int ResolveMagazineCapacity(object magazine)
@@ -3682,7 +3343,7 @@ namespace Dizzlow.ImpactCue
 
         private static void RefreshCurrentHeldItemIdentity(object heldItem)
         {
-            if (ReferenceEquals(_cachedCurrentWeaponHudItem, heldItem))
+            if (SameItem(_cachedCurrentWeaponHudItem, heldItem))
                 return;
 
             _cachedCurrentWeaponHudItem = heldItem;
@@ -3730,7 +3391,6 @@ namespace Dizzlow.ImpactCue
         {
             try
             {
-
                 var movementContext = _cachedMovementContext;
                 if (movementContext == null)
                 {
@@ -3752,11 +3412,9 @@ namespace Dizzlow.ImpactCue
                 var forward = player.Transform.forward;
                 if (TryHeadingFromDirection(forward, out var transformHeading))
                     return transformHeading;
-
             }
             catch
             {
-
             }
 
             return Snapshot.Heading;
@@ -3818,202 +3476,113 @@ namespace Dizzlow.ImpactCue
             Snapshot.GrenadeCount = Math.Max(0, summary.GrenadeCount);
         }
 
-        private static InventorySummary ScanInventorySummary(Player player, object currentMagazine, string caliber, bool countAmmo)
-        {
-            var summary = new InventorySummary
-            {
-                WeightKg = 0f,
-                ReserveAmmo = 0,
-                LooseAmmo = 0,
-                GrenadeCount = 0
-            };
+        private static readonly List<Supply> Supplies = new(96);
+        private static readonly HashSet<nint> UnnamedItems = new();
+        internal static bool HasCompass { get; private set; }
 
-            if (player == null || player.Profile == null || player.Profile.Inventory == null)
+        private static InventorySummary ScanInventorySummary(Player player, object installed, string caliber, bool countAmmo)
+        {
+            var summary = new InventorySummary();
+            var inventory = player?.Profile?.Inventory;
+            var records = CompatibleMagazineHudRecords;
+            records.Clear();
+            HasCompass = false;
+            if (inventory == null)
                 return summary;
 
-            var hasDirectWeight = TryResolveDirectWeightKg(player, out var directWeight);
-            if (hasDirectWeight)
-                summary.WeightKg = directWeight;
-
-            var normalizedCaliber = countAmmo ? NormalizeCaliber(caliber) : string.Empty;
-            var captureAmmoFallback = countAmmo && !string.IsNullOrEmpty(normalizedCaliber);
-            var fallbackWeight = 0f;
-            var inventoryScanComplete = false;
-            InventorySummaryItems.Clear();
-
+            var directWeight = TryResolveDirectWeightKg(player, out var weight);
+            var target = countAmmo ? NormalizeCaliber(caliber) : string.Empty;
+            var slot = Plugin.MagazineHudEnabled.Value && !_magazineHudUnderbarrelActive
+                ? _cachedMagazineSlot as Slot : null;
+            var activeId = (installed as Magazine)?.Id;
             try
             {
-                foreach (var item in player.Profile.Inventory.GetPlayerItems())
+                foreach (var item in inventory.GetPlayerItems(EPlayerItems.Equipment))
                 {
                     if (item == null)
                         continue;
-                    if (captureAmmoFallback)
-                        InventorySummaryItems.Add(item);
-
-                    var typeName = item.GetType().Name ?? string.Empty;
-                    var isMagazine = typeName.IndexOf("Magazine", StringComparison.OrdinalIgnoreCase) >= 0;
-                    var isLooseAmmo = typeName.IndexOf("Ammo", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                      typeName.IndexOf("Cartridge", StringComparison.OrdinalIgnoreCase) >= 0;
-
-                    if (IsThrowableGrenadeItem(item, typeName))
-                    {
-                        var grenadeStack = ReadIntMember(item, "StackObjectsCount", "StackCount", "Count");
-                        summary.GrenadeCount += Math.Max(1, grenadeStack);
-                    }
-
-                    if (!hasDirectWeight)
-                    {
-                        var template = ReadMember(item, "Template");
-                        var weight = ReadNumericMember(template, "Weight");
-                        if (weight <= 0f)
-                            weight = ReadNumericMember(item, "Weight");
-
-                        if (weight > 0f && weight <= 100f)
-                        {
-                            if (isLooseAmmo && !isMagazine)
-                            {
-                                var stack = ReadIntMember(item, "StackObjectsCount", "StackCount");
-                                if (stack > 1)
-                                    weight *= stack;
-                            }
-
-                            fallbackWeight += weight;
-                        }
-                    }
-
-
-                }
-                inventoryScanComplete = true;
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Inventory summary scan failed: " + ex.GetType().Name + ": " + ex.Message);
-            }
-
-
-            if (captureAmmoFallback)
-            {
-                try
-                {
-                    summary.ReserveAmmo = CountCarriedAmmo(player, currentMagazine, normalizedCaliber,
-                        inventoryScanComplete ? InventorySummaryItems : null, out summary.LooseAmmo);
-                }
-                finally
-                {
-                    InventorySummaryItems.Clear();
-                }
-            }
-
-            if (!hasDirectWeight)
-                summary.WeightKg = fallbackWeight > 0f && fallbackWeight < 250f ? fallbackWeight : 0f;
-
-            return summary;
-        }
-
-        private static int CountCarriedAmmo(Player player, object installedMagazine, string normalizedCaliber,
-            IEnumerable profileItemsFromSummary, out int looseAmmo)
-        {
-            looseAmmo = 0;
-            var inventory = player?.Profile?.Inventory;
-            if (inventory == null || string.IsNullOrEmpty(normalizedCaliber))
-                return 0;
-
-            var equipment = ReadMember(inventory, "Equipment");
-            var equippedItems = TryInvokeNoArgs(equipment, "GetAllItems") as IEnumerable;
-            var total = equippedItems != null
-                ? CountAmmoInItems(equippedItems, installedMagazine, normalizedCaliber, out looseAmmo)
-                : 0;
-            if (equippedItems == null || total == 0)
-            {
-                try
-                {
-                    var fallbackItems = profileItemsFromSummary ?? inventory.GetPlayerItems();
-                    var fallbackTotal = CountAmmoInItems(fallbackItems, installedMagazine, normalizedCaliber,
-                        out var fallbackLoose);
-                    if (equippedItems == null || fallbackTotal > total)
-                    {
-                        total = fallbackTotal;
-                        looseAmmo = fallbackLoose;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Debug("Carried ammo fallback scan failed: " + ex.GetType().Name + ": " + ex.Message);
-                }
-            }
-            return total;
-        }
-
-        private static int CountAmmoInItems(IEnumerable items, object installedMagazine, string normalizedCaliber,
-            out int looseAmmo)
-        {
-            looseAmmo = 0;
-            if (items == null)
-                return 0;
-            var installedId = ReadStringMember(installedMagazine, "Id", "ID");
-            var seenIds = AmmoScanSeenIds;
-            var seenObjects = AmmoScanSeenObjects;
-            seenIds.Clear();
-            seenObjects.Clear();
-            var total = 0;
-            try
-            {
-                foreach (var item in items)
-                {
-                    if (item == null || !seenObjects.Add(item))
-                        continue;
                     try
                     {
-                        var id = ReadStringMember(item, "Id", "ID");
-                        if (!string.IsNullOrEmpty(id) && !seenIds.Add(id))
+                        var id = item.Id;
+                        if (string.IsNullOrEmpty(id) ? !UnnamedItems.Add(item.Pointer) : !AmmoScanSeenIds.Add(id))
                             continue;
-                        if (ReferenceEquals(item, installedMagazine) ||
-                            (!string.IsNullOrEmpty(installedId) && string.Equals(installedId, id, StringComparison.Ordinal)))
-                            continue;
-
-                        var typeName = item.GetType().Name;
-                        var isMagazine = item is Magazine ||
-                            typeName.IndexOf("Magazine", StringComparison.OrdinalIgnoreCase) >= 0;
-                        var isAmmo = typeName.IndexOf("Ammo", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            typeName.IndexOf("Cartridge", StringComparison.OrdinalIgnoreCase) >= 0;
-                        var itemCaliber = isMagazine ? ResolveMagazineAmmoCaliber(item) : ResolveCaliber(item);
-                        if (!string.Equals(NormalizeCaliber(itemCaliber), normalizedCaliber, StringComparison.OrdinalIgnoreCase))
-                            continue;
-
-                        if (isMagazine)
+                        if (!directWeight)
                         {
-                            var count = item is Magazine mag ? mag.Count :
-                                ReadIntMember(item, "Count", "CartridgesCount", "AmmoCount");
-                            if (count > 0)
-                                total += count;
+                            var unit = item.Template?.Weight ?? 0f;
+                            if (unit > 0f && unit < 100f)
+                                summary.WeightKg += unit * Math.Max(1, item.StackObjectsCount);
                         }
-                        else if ((isAmmo || ReadIntMember(item, "StackObjectsCount", "StackCount") > 0) &&
-                                 !IsAmmoLoadedInWeaponOrMagazine(item))
+
+                        if (AsItem<EFT.InventoryLogic.Compass>(item) != null)
+                            Supplies.Add(new(SupplyKind.Compass, 1));
+                        else if (AsItem<ThrowWeap>(item) != null)
+                            Supplies.Add(new(SupplyKind.Grenade, Math.Max(1, item.StackObjectsCount)));
+                        else if ((slot != null || target.Length != 0) && AsItem<Magazine>(item) is { } mag)
                         {
-                            var stack = ReadIntMember(item, "StackObjectsCount", "StackCount", "Count");
-                            if (stack > 0)
+                            var mounted = SameItem(installed, mag) ||
+                                (!string.IsNullOrEmpty(activeId) && activeId == id) ||
+                                AsItem<Weapon>(mag.Parent?.Container?.ParentItem) != null;
+                            if (mounted)
+                                continue;
+
+                            var kind = SupplyKind.Magazine;
+                            var rounds = 0;
+                            if (target.Length != 0 && mag.Count > 0 && mag.Cartridges != null)
                             {
-                                total += stack;
-                                looseAmmo += stack;
+                                foreach (var round in mag.Cartridges.Items)
+                                    if (AsItem<Ammo>(round) is { } a && NormalizeCaliber(a.Caliber) == target)
+                                        rounds += Math.Max(0, a.StackObjectsCount);
+                                if (rounds > 0)
+                                    kind |= SupplyKind.SameCaliber;
                             }
+                            if (slot != null && slot.CheckCompatibility(mag))
+                            {
+                                kind |= SupplyKind.Fits;
+                                records.Add(new MagazineHudRecord
+                                {
+                                    Ammo = mag.Count, Capacity = mag.MaxCount,
+                                    ItemId = id ?? string.Empty, TemplateId = mag.StringTemplateId ?? string.Empty
+                                });
+                            }
+                            Supplies.Add(new(kind, rounds));
+                        }
+                        else if (target.Length != 0 && AsItem<Ammo>(item) is { } ammo && NormalizeCaliber(ammo.Caliber) == target)
+                        {
+                            var parent = ammo.Parent?.Container?.ParentItem;
+                            var kind = SupplyKind.Loose | SupplyKind.SameCaliber;
+                            if (AsItem<Magazine>(parent) != null || AsItem<Weapon>(parent) != null || AsItem<StackSlot>(ammo.Parent?.Container) != null)
+                                kind |= SupplyKind.Mounted;
+                            Supplies.Add(new(kind, ammo.StackObjectsCount));
                         }
                     }
                     catch (Exception ex)
                     {
-                        Plugin.Debug("Carried ammo item skipped: " + ex.GetType().Name + ": " + ex.Message);
+                        if (Plugin.IsDebugLoggingEnabled) Plugin.Debug("Inventory item: " + ex.Message);
                     }
                 }
+                var totals = ImpactCore.Summarize(Supplies);
+                summary.LooseAmmo = totals.Loose;
+                summary.ReserveAmmo = totals.Reserve;
+                summary.GrenadeCount = totals.Grenades;
+                HasCompass = totals.Compass != 0;
+                if (directWeight)
+                    summary.WeightKg = weight;
+                else if (summary.WeightKg >= 250f)
+                    summary.WeightKg = 0f;
+                return summary;
             }
             catch (Exception ex)
             {
-                Plugin.Debug("Carried ammo inventory enumeration failed: " + ex.GetType().Name + ": " + ex.Message);
+                records.Clear();
+                Plugin.Debug("Equipment scan: " + ex.Message);
+                return default;
             }
             finally
             {
-                seenIds.Clear();
-                seenObjects.Clear();
+                Supplies.Clear();
+                UnnamedItems.Clear();
+                AmmoScanSeenIds.Clear();
             }
-            return total;
         }
 
         private static string ResolveMagazineAmmoCaliber(object magazine)
@@ -4045,6 +3614,8 @@ namespace Dizzlow.ImpactCue
 
         private static string ResolveCarriedAmmoCaliber(object weapon, object installedMagazine)
         {
+            if (weapon is Weapon gun && !string.IsNullOrWhiteSpace(gun.AmmoCaliber))
+                return gun.AmmoCaliber;
             var caliber = ResolveCaliber(weapon);
             if (string.IsNullOrWhiteSpace(caliber))
             {
@@ -4055,25 +3626,6 @@ namespace Dizzlow.ImpactCue
             if (string.IsNullOrWhiteSpace(caliber))
                 caliber = ResolveMagazineAmmoCaliber(installedMagazine);
             return caliber;
-        }
-
-        private static bool IsAmmoLoadedInWeaponOrMagazine(object item)
-        {
-            var parent = ReadMember(item, "Parent") ?? ReadMember(item, "ParentItem");
-            for (var depth = 0; parent != null && depth < 5; depth++)
-            {
-                var typeName = parent.GetType().Name;
-                if (typeName.IndexOf("Magazine", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    string.Equals(typeName, "Weapon", StringComparison.OrdinalIgnoreCase))
-                    return true;
-                var next = ReadMember(parent, "ParentItem") ??
-                           ReadMember(parent, "Container") ??
-                           ReadMember(parent, "Parent");
-                if (ReferenceEquals(parent, next))
-                    break;
-                parent = next;
-            }
-            return false;
         }
 
         private static bool TryResolveDirectWeightKg(Player player, out float weightKg)
@@ -4100,7 +3652,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return false;
@@ -4120,7 +3671,7 @@ namespace Dizzlow.ImpactCue
 
         private static void RefreshHeldGrenadeLabel(object handsItem)
         {
-            if (ReferenceEquals(_cachedHandsItem, handsItem))
+            if (SameItem(_cachedHandsItem, handsItem))
                 return;
 
             _cachedHandsItem = handsItem;
@@ -4175,7 +3726,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return GrenadeHudIconKind.Frag;
@@ -4298,7 +3848,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return FormatAmmoDisplayText(FormatCaliber(caliber));
@@ -4782,7 +4331,6 @@ namespace Dizzlow.ImpactCue
             }
             else
             {
-
                 if (TryCacheEligibleExfilCandidate(ReadMember(controller, "ScavEligiblePoints")))
                     return true;
                 if (TryCacheEligibleExfilCandidate(ReadMember(controller, "CurrentScavExfiltrationPoints")))
@@ -4988,7 +4536,7 @@ namespace Dizzlow.ImpactCue
                     return false;
 
                 var loadedSceneCount = SceneManager.sceneCount;
-                var raidSceneSignature = 17;
+                var raidSceneSignature = 17UL;
                 unchecked
                 {
                     for (var sceneIndex = 0; sceneIndex < loadedSceneCount; sceneIndex++)
@@ -4996,13 +4544,13 @@ namespace Dizzlow.ImpactCue
                         var scene = SceneManager.GetSceneAt(sceneIndex);
                         if (!scene.IsValid() || !scene.isLoaded || IsNonRaidScene(scene.name))
                             continue;
-                        raidSceneSignature = (raidSceneSignature * 31) + scene.handle;
+                        raidSceneSignature = (raidSceneSignature * 31) + scene.handle.GetRawData();
                     }
                 }
 
-                if (_cachedSceneHandle != activeScene.handle || _cachedRaidSceneSignature != raidSceneSignature)
+                if (_cachedSceneHandle != activeScene.handle.GetRawData() || _cachedRaidSceneSignature != raidSceneSignature)
                 {
-                    _cachedSceneHandle = activeScene.handle;
+                    _cachedSceneHandle = activeScene.handle.GetRawData();
                     _cachedRaidSceneSignature = raidSceneSignature;
                     SceneBehaviours.Clear();
                     ExperienceTriggers.Clear();
@@ -5105,7 +4653,6 @@ namespace Dizzlow.ImpactCue
 
                         if (IsQuestWorldComponent(behaviour, typeName))
                             RegisterQuestWorldIds(behaviour, QuestTriggersById);
-
                     }
 
                     if (fallbackBehaviour != null)
@@ -5131,7 +4678,7 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-                _cachedSceneHandle = int.MinValue;
+                _cachedSceneHandle = ulong.MaxValue;
                 _cachedRaidSceneSignature = 0;
                 _sceneScanLastFrame = -1;
                 _sceneScanComplete = false;
@@ -5166,7 +4713,6 @@ namespace Dizzlow.ImpactCue
             TriggerWithId[] triggers;
             try
             {
-
                 triggers = UnityEngine.Object.FindObjectsByType<TriggerWithId>(FindObjectsSortMode.None);
             }
             catch
@@ -5211,7 +4757,6 @@ namespace Dizzlow.ImpactCue
                 _nativeQuestTriggerStablePasses++;
                 if (_nativeQuestTriggerStablePasses >= NativeQuestTriggerStablePassesToStop)
                 {
-
                     _nativeQuestTriggerIndexAttempts = MaxNativeQuestTriggerIndexAttempts;
                 }
             }
@@ -5426,7 +4971,6 @@ namespace Dizzlow.ImpactCue
 
         private static void EnsureQuestSceneNameFallbackIndex()
         {
-
         }
 
         private static bool IsUsefulQuestWorldId(string value)
@@ -5470,22 +5014,36 @@ namespace Dizzlow.ImpactCue
 
         internal static void NotifyQuestTriggerRegistered(TriggerWithId trigger)
         {
-            if (trigger == null || trigger.gameObject == null || string.IsNullOrWhiteSpace(trigger.Id))
-                return;
+            if (!_raidActive || trigger == null) return;
+            if (TryRegisterQuestTrigger(trigger)) return;
+            for (int i = 0; i < PendingQuestIds.Count; i++)
+                if (PendingQuestIds[i].Trigger == trigger) return;
+            PendingQuestIds.Add((trigger, MaxNativeQuestTriggerIndexAttempts));
+        }
 
-            if (!_raidActive)
-                return;
+        private static void RefreshPendingQuestIds(float now)
+        {
+            _nextPendingQuestIdRead = now + NativeQuestTriggerIndexRetryInterval;
+            for (int i = PendingQuestIds.Count - 1; i >= 0; i--)
+            {
+                var (trigger, retries) = PendingQuestIds[i];
+                if (trigger == null || TryRegisterQuestTrigger(trigger) || retries <= 1)
+                    PendingQuestIds.RemoveAt(i);
+                else
+                    PendingQuestIds[i] = (trigger, retries - 1);
+            }
+        }
 
-            RegisterQuestWorldId(QuestTriggersById, trigger.Id, trigger);
-            try { NativeQuestTriggerInstanceIds.Add(trigger.GetInstanceID()); } catch { }
-
+        private static bool TryRegisterQuestTrigger(TriggerWithId trigger)
+        {
+            var id = trigger.Id;
+            if (string.IsNullOrWhiteSpace(id)) return false;
+            RegisterQuestWorldId(QuestTriggersById, id, trigger);
+            NativeQuestTriggerInstanceIds.Add(trigger.GetInstanceID());
             _questMarkerCacheBuilt = false;
             _questMarkersDirty = true;
             _nextMarkerRefresh = 0f;
-
-            if (Plugin.IsDebugLoggingEnabled)
-                Plugin.Debug("Dynamic quest trigger registered: " + trigger.Id +
-                             " [" + trigger.GetType().Name + "]");
+            return true;
         }
 
         internal static void SetTransitTimerUiHookAvailable(bool available)
@@ -5509,7 +5067,6 @@ namespace Dizzlow.ImpactCue
 
                 try
                 {
-
                     var id = point.parameters.id;
                     if (point.parameters.events && !eventPlayer)
                     {
@@ -5524,7 +5081,6 @@ namespace Dizzlow.ImpactCue
                 }
                 catch
                 {
-
                 }
             }
 
@@ -5605,7 +5161,6 @@ namespace Dizzlow.ImpactCue
                 }
                 catch
                 {
-
                 }
             }
 
@@ -5856,7 +5411,6 @@ namespace Dizzlow.ImpactCue
 
         private static string ResolveTransitDestinationText(object source, object point, object settings)
         {
-
             var parameterTarget = ReadTransitParametersDestination(settings);
             if (IsUsableTransitDestination(parameterTarget))
                 return parameterTarget.Trim();
@@ -7184,7 +6738,7 @@ namespace Dizzlow.ImpactCue
                         ReadMember(quest, "CompletedConditionIds");
                     questHash = questHash * 31 + FingerprintCompletedConditions(completed);
 
-                    if (quest is QuestDataClass nativeQuest &&
+                    if (quest is QuestStatusData nativeQuest &&
                         QuestRuntimeCache.TryGetFinishConditions(nativeQuest, out var nativeConditions) &&
                         nativeConditions != null)
                     {
@@ -7334,7 +6888,7 @@ namespace Dizzlow.ImpactCue
             if (quest == null)
                 return;
 
-            if (quest is QuestDataClass nativeQuest)
+            if (quest is QuestStatusData nativeQuest)
             {
                 ProcessNativeQuestMarker(world, player, nativeQuest, ref activeCount, ref mapMatchedCount);
                 return;
@@ -7422,7 +6976,7 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-        private static void ProcessNativeQuestMarker(GameWorld world, Player player, QuestDataClass quest,
+        private static void ProcessNativeQuestMarker(GameWorld world, Player player, QuestStatusData quest,
             ref int activeCount, ref int mapMatchedCount)
         {
             if (quest == null || quest.Status != EQuestStatus.Started ||
@@ -7712,7 +7266,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return false;
@@ -7768,7 +7321,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return false;
@@ -7855,7 +7407,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return false;
@@ -7989,7 +7540,6 @@ namespace Dizzlow.ImpactCue
 
             try
             {
-
                 if (!(status is string))
                 {
                     var statusType = status.GetType();
@@ -8080,7 +7630,6 @@ namespace Dizzlow.ImpactCue
                 }
                 catch
                 {
-
                 }
                 finally
                 {
@@ -8112,7 +7661,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return null;
@@ -8238,7 +7786,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             return true;
@@ -8297,7 +7844,6 @@ namespace Dizzlow.ImpactCue
 
             if (root != null)
             {
-
                 var finish =
                     ReadMember(root, "AvailableForFinish") ??
                     ReadMember(root, "availableForFinish") ??
@@ -8314,7 +7860,6 @@ namespace Dizzlow.ImpactCue
             try { QuestFinishConditionCache.Add(template, cached); }
             catch (ArgumentException)
             {
-
             }
 
             output.AddRange(cached);
@@ -8876,7 +8421,6 @@ namespace Dizzlow.ImpactCue
         {
             try
             {
-
                 var controller = world.BtrController;
                 object source = controller != null ? (object)controller.BtrView : null;
 
@@ -8984,7 +8528,6 @@ namespace Dizzlow.ImpactCue
 
         private static void RefreshDynamicCompassMarkerRuntimeState(float now, Player player)
         {
-
             if (now >= _nextDynamicMarkerPositionRefresh)
             {
                 _nextDynamicMarkerPositionRefresh = now + DynamicMarkerPositionRefreshInterval;
@@ -9025,7 +8568,6 @@ namespace Dizzlow.ImpactCue
 
                 if (marker.Kind == CompassMarkerKind.Airdrop)
                 {
-
                     if (!IsRuntimeSourceAlive(marker.RuntimeSource))
                     {
                         CompassMarkers.RemoveAt(_dynamicMarkerStateCursor);
@@ -9100,7 +8642,6 @@ namespace Dizzlow.ImpactCue
                 var generic = IsGenericTransitLabel(cleanName);
                 if (generic)
                 {
-
                     var nearbyResolved = TryGetResolvedTransitNameNearPosition(position, 100f);
                     if (!string.IsNullOrWhiteSpace(nearbyResolved) && !IsGenericTransitLabel(nearbyResolved))
                     {
@@ -9206,7 +8747,6 @@ namespace Dizzlow.ImpactCue
 
             if (kind == CompassMarkerKind.Transit)
             {
-
                 for (var i = 0; i < TransitDisplayPrefixes.Length; i++)
                 {
                     if (!text.StartsWith(TransitDisplayPrefixes[i], StringComparison.OrdinalIgnoreCase))
@@ -9303,7 +8843,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
             return null;
         }

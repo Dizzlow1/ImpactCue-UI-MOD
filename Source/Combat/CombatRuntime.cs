@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using EFT;
 using EFT.Ballistics;
 using EFT.HealthSystem;
+using EFT.InventoryLogic;
 using UnityEngine;
 
 namespace Dizzlow.ImpactCue
@@ -20,6 +21,8 @@ namespace Dizzlow.ImpactCue
         public float Started;
         public ImpactKind Kind;
         public bool WasAiming;
+        public bool IsHeadshot;
+        public Vector3 Point;
     }
 
     internal sealed class KillEffectPulse
@@ -51,6 +54,7 @@ namespace Dizzlow.ImpactCue
         public float Started;
         public string Killer;
         public string Victim;
+        public int VictimLevel;
         public string WeaponShortName;
         public string WeaponTemplateId;
         public float DistanceMeters;
@@ -125,6 +129,7 @@ namespace Dizzlow.ImpactCue
 
         internal static void Reset()
         {
+            RaidReadout.Reset();
             Feed.Clear();
             ReleaseAllFloatingDamageEntries();
             FloatingDamage.Clear();
@@ -176,7 +181,7 @@ namespace Dizzlow.ImpactCue
 
         internal static bool IsResolvedArmorPenetration(DamageInfo info)
         {
-            return info.Penetrated && !info.BlockedBy.HasValue && !info.DeflectedBy.HasValue;
+            return info.Penetrated && info.BlockedBy?.HasValue != true && info.DeflectedBy?.HasValue != true;
         }
 
         internal static void ReportHit(Player victim, DamageInfo info, EBodyPart bodyPart, bool hasBodyPart, bool lethal,
@@ -210,12 +215,12 @@ namespace Dizzlow.ImpactCue
                 armorHit = trackedArmorContact;
                 armorEvidence = armorHit ? "ArmorTraversal" : "ArmorTraversalNone";
             }
-            else if (info.BlockedBy.HasValue)
+            else if ((info.BlockedBy?.HasValue == true))
             {
                 armorHit = true;
                 armorEvidence = "BlockedBy";
             }
-            else if (info.DeflectedBy.HasValue)
+            else if ((info.DeflectedBy?.HasValue == true))
             {
                 armorHit = true;
                 armorEvidence = "DeflectedBy";
@@ -241,8 +246,8 @@ namespace Dizzlow.ImpactCue
                 Plugin.Debug("Hit classifier: part=" + bodyPart +
                              " armor=" + armorHit +
                              " evidence=" + armorEvidence +
-                             " blocked=" + info.BlockedBy.HasValue +
-                             " deflected=" + info.DeflectedBy.HasValue +
+                             " blocked=" + (info.BlockedBy?.HasValue == true) +
+                             " deflected=" + (info.DeflectedBy?.HasValue == true) +
                              " didArmor=" + info.DidArmorDamage.ToString("0.###") +
                              " armorParam=" + info.ArmorDamage.ToString("0.###") +
                              " didBody=" + info.DidBodyDamage.ToString("0.###") +
@@ -261,6 +266,8 @@ namespace Dizzlow.ImpactCue
             {
                 ReusableHitPulse.Started = now;
                 ReusableHitPulse.Kind = markerKind;
+                ReusableHitPulse.IsHeadshot = headshot;
+                ReusableHitPulse.Point = info.HitPoint;
                 ReusableHitPulse.WasAiming = wasAiming;
                 CurrentHit = ReusableHitPulse;
             }
@@ -358,12 +365,30 @@ namespace Dizzlow.ImpactCue
             return true;
         }
 
+        private static readonly List<ArmorComponent> BodyPlates = new(10);
+
+        private static int BodyArmorClass(Player victim)
+        {
+            var equipment = victim?.Inventory?.Equipment;
+            if (equipment == null) return 0;
+            var max = 0;
+            try
+            {
+                ArmorEquipmentReader.Collect(equipment.GetSlot(EquipmentSlot.ArmorVest)?.ContainedItem, BodyPlates);
+                ArmorEquipmentReader.Collect(equipment.GetSlot(EquipmentSlot.TacticalVest)?.ContainedItem, BodyPlates);
+                foreach (var plate in BodyPlates)
+                    if (plate != null) max = Math.Max(max, plate.ArmorClass);
+                return max;
+            }
+            finally { BodyPlates.Clear(); }
+        }
+
         internal static void ReportKill(Player victim, object aggressor, EBodyPart bodyPart, bool hasBodyPart, bool localKill)
         {
             ReportKill(victim, aggressor, bodyPart, hasBodyPart, localKill, null);
         }
 
-        internal static void ReportKill(Player victim, object aggressor, EBodyPart bodyPart, bool hasBodyPart, bool localKill, object killWeapon)
+        internal static void ReportKill(Player victim, object aggressor, EBodyPart bodyPart, bool hasBodyPart, bool localKill, object killWeapon, DamageInfo finalDamage = null)
         {
             if (victim == null)
                 return;
@@ -388,6 +413,7 @@ namespace Dizzlow.ImpactCue
                 return;
 
             RecentKills[victimId] = now;
+            if (localKill && !victim.IsYourPlayer) RaidReadout.Killed();
 
             var headshot = resolvedFromFinalBullet && lastHit != null && lastHit.HasBodyPart
                 ? lastHit.BodyPart == EBodyPart.Head
@@ -464,10 +490,40 @@ namespace Dizzlow.ImpactCue
             var killerIsPlayer = localKill || CombatIntrospection.IsLocalActor(aggressor);
             var victimIsPlayer = CombatIntrospection.IsLocalActor(victim);
 
+            var level = 0;
+            try
+            {
+                if (Plugin.ShowLevel.Value || Plugin.LevelIcons.Value)
+                    level = victim.Profile?.Info?.Level ?? 0;
+                if (Plugin.LatinVictims.Value) victimName = ImpactCore.LatinName(victimName);
+                if (Plugin.TextFaction.Value)
+                {
+                    var label = victimIdentity.Boss != ImpactBoss.None ? "BOSS" :
+                        victimIdentity.Faction.ToString().ToUpperInvariant();
+                    victimName = "[" + label + "] " + victimName;
+                }
+                if (Plugin.ShowLevel.Value && level > 0)
+                    victimName += "  LV " + level;
+                if (Plugin.ShowVictimArmor.Value)
+                {
+                    var armor = BodyArmorClass(victim);
+                    if (armor > 0) victimName += "  C" + armor;
+                }
+                if (Plugin.ShowRound.Value && finalDamage != null && (finalDamage.DamageType & EDamageType.Bullet) != 0 &&
+                    !string.IsNullOrWhiteSpace(finalDamage.SourceId))
+                {
+                    string key = finalDamage.SourceId + " ShortName";
+                    string round = CombatIntrospection.LocalizeHudText(key);
+                    if (key != round && !string.IsNullOrWhiteSpace(round)) victimName += "  /  " + round;
+                }
+            }
+            catch (Exception ex) { Plugin.Debug("Feed details: " + ex.Message); }
+
             Feed.Insert(0, new KillFeedEntry
             {
                 Started = now,
                 Killer = string.IsNullOrWhiteSpace(killerName) ? "UNKNOWN" : killerName,
+                VictimLevel = level,
                 Victim = string.IsNullOrWhiteSpace(victimName) ? "UNKNOWN" : victimName,
                 WeaponShortName = string.IsNullOrWhiteSpace(weaponShortName) ? "WEAPON" : weaponShortName,
                 WeaponTemplateId = weaponTemplateId ?? string.Empty,
@@ -508,6 +564,8 @@ namespace Dizzlow.ImpactCue
 
                 ReusableHitPulse.Started = now;
                 ReusableHitPulse.Kind = ImpactKind.Kill;
+                ReusableHitPulse.IsHeadshot = headshot;
+                ReusableHitPulse.Point = finalDamage?.HitPoint ?? Vector3.zero;
                 ReusableHitPulse.WasAiming = wasAiming;
                 CurrentHit = ReusableHitPulse;
 

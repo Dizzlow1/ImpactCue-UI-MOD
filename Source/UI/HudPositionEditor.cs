@@ -51,7 +51,6 @@ namespace Dizzlow.ImpactCue
                 return;
             if (e.type == EventType.MouseDown && e.button == 0 && _dragTarget == DragTarget.None && bounds.Contains(e.mousePosition))
             {
-
                 var current = GetFeedBasePosition(width, totalHeight, screenScale);
                 Plugin.FeedAnchorX.Value = Mathf.Clamp01((current.x + width) / Math.Max(1f, Screen.width));
                 Plugin.FeedAnchorY.Value = Mathf.Clamp01(current.y / Math.Max(1f, Screen.height));
@@ -364,11 +363,48 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-        private static void DrawArmorZonesHud(bool editing)
+        private static void HandleRaidStatsDrag(Rect bounds)
+        {
+            var e = Event.current;
+            if (e == null)
+                return;
+
+            TrackHudEditorGuideBounds(DragTarget.RaidStats, bounds);
+            if (HudLivePanelBlocksPointer(e, DragTarget.RaidStats))
+                return;
+            if (HandleHudScaleWheel(e, bounds, Plugin.StatsScale, 0.60f, 1.80f))
+                return;
+
+            if (e.type == EventType.MouseDown && e.button == 0 && _dragTarget == DragTarget.None && bounds.Contains(e.mousePosition))
+            {
+                BeginHudInteraction(DragTarget.RaidStats, e, "Raid Stats");
+            }
+            else if (e.type == EventType.MouseDrag && e.button == 0 && _dragTarget == DragTarget.RaidStats)
+            {
+                if (!ShouldMoveHud(e))
+                    return;
+
+                var topLeft = new Vector2(
+                    Plugin.StatsX.Value * Screen.width,
+                    Plugin.StatsY.Value * Screen.height) + GetDragDelta(e);
+                topLeft = ApplyCenterSnapToRect(topLeft, bounds.width, bounds.height);
+                topLeft.x = Mathf.Clamp(topLeft.x, 0f, Math.Max(0f, Screen.width - bounds.width));
+                topLeft.y = Mathf.Clamp(topLeft.y, 0f, Math.Max(0f, Screen.height - bounds.height));
+                Plugin.StatsX.Value = Mathf.Clamp01(topLeft.x / Math.Max(1f, Screen.width));
+                Plugin.StatsY.Value = Mathf.Clamp01(topLeft.y / Math.Max(1f, Screen.height));
+                e.Use();
+            }
+            else if (e.type == EventType.MouseUp && e.button == 0 && _dragTarget == DragTarget.RaidStats)
+            {
+                EndHudInteraction(DragTarget.RaidStats, e);
+            }
+        }
+
+        private static void DrawArmorZonesHud(bool editing, bool previewing)
         {
             Rect bounds;
             float scale;
-            if (!ArmorZoneHud.Draw(editing, GetScreenScale(), out bounds, out scale))
+            if (!ArmorZoneHud.Draw(editing, previewing, GetScreenScale(), out bounds, out scale))
             {
                 if (_dragTarget == DragTarget.ArmorZonesHud ||
                     _dragTarget == DragTarget.ArmorZonesFront ||
@@ -964,22 +1000,50 @@ namespace Dizzlow.ImpactCue
             return Mathf.Clamp(Screen.height / 1080f, 0.70f, 1.60f);
         }
 
+        private static Rect EditorBar()
+        {
+            var width = Mathf.Min(620f, Screen.width - 28f);
+            return new Rect((Screen.width - width) * .5f, Screen.height - 64, width, 46);
+        }
+
+        private static bool FinishLayoutRequested()
+        {
+            if (StandaloneSettingsWindow.IsHudEditorPanelOpen || _dragTarget != DragTarget.None) return false;
+            var bar = EditorBar();
+            var e = Event.current;
+            var done = new Rect(bar.xMax - 125, bar.y + 6, 119, 34);
+            var clicked = GUI.Button(done, GUIContent.none, GUIStyle.none);
+            var enter = e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter);
+            if (!clicked && !enter) return false;
+            if (enter) e.Use();
+            CancelHudInteraction(true);
+            Plugin.HudPositionEditMode.Value = false;
+            Plugin.SaveConfig();
+            HudEditInputBlocker.RefreshCursorState();
+            return true;
+        }
+
         private static void DrawEditorHint()
         {
-            _editorHintStyle.fontSize = Mathf.RoundToInt(Mathf.Clamp(Screen.height / 1080f, 0.75f, 1.5f) * 12f);
-            _editorHintStyle.normal.textColor = new Color(1f, 1f, 1f, 0.72f);
-            var hintWidth = Mathf.Min(Mathf.Max(320f, Screen.width - 24f), 1120f);
-            var independentEditing =
-                (Plugin.StatusIndependentElementLayout != null && Plugin.StatusIndependentElementLayout.Value) ||
-                (Plugin.FeedIndependentElementLayout != null && Plugin.FeedIndependentElementLayout.Value);
-            DrawLabelWithOutlineOnly(new Rect((Screen.width - hintWidth) * 0.5f, 12f, hintWidth, 22f),
-                (Plugin.HudClickToSettingsEnabled != null && Plugin.HudClickToSettingsEnabled.Value)
-                    ? (independentEditing
-                        ? "IMPACTCUE HUD EDIT  •  CLICK = SETTINGS  •  DRAG ELEMENTS  •  WHEEL = SCALE  •  CTRL = AXIS LOCK  •  RESET IN F10 SETTINGS"
-                        : "IMPACTCUE HUD EDIT  •  CLICK = SETTINGS  •  DRAG  •  WHEEL = SCALE  •  CTRL = AXIS LOCK  •  CENTER / SAFE SNAP  •  RESET IN F10 SETTINGS")
-                    : (independentEditing
-                        ? "IMPACTCUE HUD EDIT  •  DRAG ELEMENTS  •  WHEEL = SCALE  •  CTRL = AXIS LOCK  •  RESET IN F10 SETTINGS"
-                        : "IMPACTCUE HUD EDIT  •  DRAG  •  WHEEL = SCALE  •  CTRL = AXIS LOCK  •  CENTER / SAFE SNAP  •  RESET IN F10 SETTINGS"), _editorHintStyle);
+            if (Event.current.type != EventType.Repaint || _dragTarget != DragTarget.None ||
+                StandaloneSettingsWindow.IsHudEditorPanelOpen) return;
+            var bar = EditorBar();
+            var done = new Rect(bar.xMax - 125, bar.y + 6, 119, 34);
+            var ja = LocalizationManager.ActiveLanguageCode == "ja";
+            var full = bar.width >= 555 && Plugin.HudClickToSettingsEnabled.Value;
+            var hint = ja
+                ? (full ? "ドラッグで移動     ホイールで拡縮     クリックで設定" : "ドラッグで移動     ホイールで拡縮")
+                : (full ? "Drag to move     Scroll to resize     Click to edit" : "Drag to move     Scroll to resize");
+            _editorHintStyle.fontSize = 14;
+            _editorHintStyle.clipping = TextClipping.Clip;
+            _editorHintStyle.normal.textColor = Color.white;
+            DrawSolid(bar, new Color32(24, 25, 29, 249));
+            GUI.Label(new Rect(bar.x + 4, bar.y, bar.width - 134, bar.height), hint, _editorHintStyle);
+            DrawSolid(done, done.Contains(Event.current.mousePosition) ? Color.white : new Color32(230, 233, 240, 255));
+            _editorHintStyle.normal.textColor = new Color32(20, 21, 24, 255);
+            GUI.Label(done, ja ? "完了    Enter" : "Done    Enter", _editorHintStyle);
+            _editorHintStyle.normal.textColor = Color.white;
+            _editorHintStyle.clipping = TextClipping.Overflow;
         }
 
         private static void DrawElementLabel(Vector2 center, string text, float scale)
@@ -988,6 +1052,5 @@ namespace Dizzlow.ImpactCue
             _editorHintStyle.normal.textColor = new Color(1f, 1f, 1f, 0.58f);
             DrawLabelWithOutlineOnly(new Rect(center.x - 90f * scale, center.y - 9f * scale, 180f * scale, 18f * scale), text, _editorHintStyle);
         }
-
     }
 }

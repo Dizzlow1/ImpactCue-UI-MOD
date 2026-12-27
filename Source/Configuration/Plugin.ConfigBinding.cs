@@ -10,9 +10,10 @@ namespace Dizzlow.ImpactCue
         private void BindConfiguration()
         {
             BindCombatStrip();
+            BindRaidOptions();
 
             var localeOptions = LocalizationManager.DiscoverLocaleOptions();
-            InterfaceLanguage = Config.Bind("01. General", "Language", "Auto",
+            InterfaceLanguage = Config.Bind("01. General", "Language", "en",
                 new ConfigDescription(
                     "Select a locale discovered from the locales folder. JSON files are shown by filename without the .json extension. Add a locale JSON file and restart the game to refresh this list.",
                     new AcceptableValueList<string>(localeOptions),
@@ -60,7 +61,7 @@ namespace Dizzlow.ImpactCue
                 new ConfigDescription("Hide all ImpactCue HUD rendering while the in-raid inventory/loot screen is open.", null, Ui(960)));
             PatchNotesInfo = Config.Bind("01. General", "Patch Notes", false,
                 new ConfigDescription(
-                    "Internal compatibility entry for the built-in What's New panel.",
+                    "Reserved for older configs.",
                     null,
                     HiddenUi()));
 
@@ -436,6 +437,10 @@ namespace Dizzlow.ImpactCue
 
             HitSoundArmorEnabled = Config.Bind("11. Hit Sound", "Armor Hit Sound Enabled", true,
                 new ConfigDescription("Use a dedicated sound whenever the projectile contacts and damages armor. Armor takes priority over Head/Flesh for that impact.", null, Ui(700)));
+            BreakSound = Config.Bind("11. Hit Sound", "Armor Break Sound", false,
+                new ConfigDescription("Play a separate hit sound when your shot reduces armor durability to zero.", null, Ui(689)));
+            BreakPreset = Config.Bind("11. Hit Sound", "Armor Break Preset", "Sharp Confirm",
+                new ConfigDescription("Uses the armor hit volume and pitch.", new AcceptableValueList<string>(hitSoundPresets), Ui(688)));
             HitSoundArmorPresetEntry = Config.Bind("11. Hit Sound", "Armor Hit Preset", "Pulse Strike",
                 new ConfigDescription("Built-in preset or Custom WAV / MP3 / OGG used for armor-contact hits.",
                     new AcceptableValueList<string>(hitSoundPresets), Ui(690)));
@@ -709,7 +714,7 @@ namespace Dizzlow.ImpactCue
                 new ConfigDescription("Color used for low health values. Hydration and energy warning colors have their own settings.", null, Ui(640)));
             StatusHydrationColor = Config.Bind("13. Compact HUD", "Hydration Color", new Color(0.34f, 0.78f, 1.00f, 1f),
                 new ConfigDescription("Hydration icon/value color. Default is light blue.", null, Ui(630)));
-            StatusEnergyColor = Config.Bind("13. Compact HUD", "Energy Color", new Color(1.00f, 0.70f, 0.10f, 1f),
+            StatusEnergyColor = Config.Bind("13. Compact HUD", "Energy Color", new Color(.36f, .88f, .73f, 1f),
                 new ConfigDescription("Energy icon/value color. Default is yellow-orange.", null, Ui(620)));
 
             BindTacticalHudPresetSettings();
@@ -1045,6 +1050,8 @@ namespace Dizzlow.ImpactCue
                 new ConfigDescription("Internal standalone settings layout state.", null, HiddenUi()));
             UiInterfaceTint = Config.Bind("00. Internal UI", "Interface Tint", new Color(0.10f, 0.14f, 0.18f, 1f),
                 new ConfigDescription("Built-in settings background tint. The renderer keeps the result dark enough for readable text.", null, HiddenUi()));
+            UiReduceMotion = Config.Bind("00. Internal UI", "Reduce Menu Motion", false,
+                new ConfigDescription("Reduce movement in the settings menu.", null, HiddenUi()));
             UiFontScale = Config.Bind("00. Internal UI", "Interface Font Scale", 1.00f,
                 new ConfigDescription("Built-in settings text scale.", new AcceptableValueRange<float>(0.75f, 1.30f), HiddenUi()));
             UiFontName = Config.Bind("00. Internal UI", "Interface Font", "Default",
@@ -1167,7 +1174,6 @@ namespace Dizzlow.ImpactCue
                 CompassStyle.SettingChanged -= OnCompassStyleChanged;
             if (CompassAutoFlipVerticalLayout != null)
                 CompassAutoFlipVerticalLayout.SettingChanged -= OnCompassAutoFlipVerticalLayoutChanged;
-
         }
 
         private static string[] DiscoverKillFeedFontOptions()

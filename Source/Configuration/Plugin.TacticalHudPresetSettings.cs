@@ -130,7 +130,6 @@ namespace Dizzlow.ImpactCue
                 new ConfigDescription("Independent opacity for this Default HUD element.", new AcceptableValueRange<float>(0f, 1f), Ui(order)));
         }
 
-
         private static void ConfigureHealthElementMetadata(ConfigEntryBase entry, string displayName, int order)
         {
             if (entry == null)

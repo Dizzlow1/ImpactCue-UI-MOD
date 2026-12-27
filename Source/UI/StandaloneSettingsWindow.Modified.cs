@@ -6,6 +6,30 @@ namespace Dizzlow.ImpactCue
 {
     internal static partial class StandaloneSettingsWindow
     {
+        private static readonly GUIContent HintContent = new GUIContent();
+        private static string _hintText;
+        private static string _hoveredHint;
+        private static float _hintSince;
+        private static float _tooltipWidthLimit;
+
+        private static void SettingHint(string description)
+        {
+            if (Event.current.type != EventType.Repaint || !GUI.enabled || string.IsNullOrWhiteSpace(description)) return;
+            var rect = GUILayoutUtility.GetLastRect();
+            if (rect.Contains(Event.current.mousePosition)) DrawSettingHint(rect, description);
+        }
+
+        private static void DrawSettingHint(Rect rect, string description)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (_hintText != description)
+            {
+                _hintText = description;
+                HintContent.tooltip = ModifiedTooltipPrefix + description;
+            }
+            GUI.Label(rect, HintContent, GUIStyle.none);
+        }
+
         private const string ModifiedTooltipPrefix = "ImpactCueModified|";
         private static readonly GUIContent ModifiedMarkerTooltipContent = new GUIContent();
         private static readonly GUIContent ModifiedTooltipMeasureContent = new GUIContent();
@@ -49,15 +73,16 @@ namespace Dizzlow.ImpactCue
             return current.Equals(defaultValue);
         }
 
-        private static void DrawModifiedSettingMarker(ConfigEntryBase entry, bool compact)
+        private static void DrawModifiedSettingMarker(ConfigEntryBase entry, bool compact, bool reserve = false)
         {
-            if (!IsSettingModified(entry))
-                return;
+            var width = compact ? 16f : 18f;
+            var modified = IsSettingModified(entry);
+            if (!modified && !reserve) return;
 
-            var width = compact ? 18f : 20f;
-            var height = compact ? 22f : 24f;
+            const float height = 30f;
             var rect = GUILayoutUtility.GetRect(width, height, GUILayout.Width(width), GUILayout.Height(height));
-            var dotSize = 7f;
+            if (!modified) return;
+            var dotSize = 6f;
             var dotRect = new Rect(
                 Mathf.Round(rect.center.x - dotSize * 0.5f),
                 Mathf.Round(rect.center.y - dotSize * 0.5f),
@@ -88,7 +113,19 @@ namespace Dizzlow.ImpactCue
 
         private static void DrawModifiedTooltipOverlay(Rect fullRect)
         {
+            if (Event.current.type != EventType.Repaint) return;
             var tooltip = GUI.tooltip;
+            var hint = !string.IsNullOrEmpty(tooltip) && tooltip == HintContent.tooltip;
+            if (!hint) _hoveredHint = null;
+            else
+            {
+                if (_hoveredHint != tooltip)
+                {
+                    _hoveredHint = tooltip;
+                    _hintSince = Time.realtimeSinceStartup;
+                }
+                if (Time.realtimeSinceStartup - _hintSince < .34f) return;
+            }
             if (string.IsNullOrEmpty(tooltip) || !tooltip.StartsWith(ModifiedTooltipPrefix, StringComparison.Ordinal))
                 return;
 
@@ -100,14 +137,16 @@ namespace Dizzlow.ImpactCue
             try
             {
                 style.alignment = TextAnchor.UpperLeft;
-                style.wordWrap = false;
+                style.wordWrap = true;
                 style.padding = ModifiedTooltipZeroPadding;
                 style.normal.textColor = new Color(0.88f, 0.90f, 0.94f, 0.98f);
 
-                var metricsChanged = !ReferenceEquals(_modifiedTooltipCachedFont, style.font) ||
+                var widthLimit = Mathf.Min(fullRect.width - 16f, hint ? 384f : 310f);
+                var metricsChanged = _tooltipWidthLimit != widthLimit || !ReferenceEquals(_modifiedTooltipCachedFont, style.font) ||
                                      _modifiedTooltipCachedFontSize != style.fontSize;
                 if (!string.Equals(_modifiedTooltipCachedSource, tooltip, StringComparison.Ordinal) || metricsChanged)
                 {
+                    _tooltipWidthLimit = widthLimit;
                     _modifiedTooltipCachedSource = tooltip;
                     _modifiedTooltipCachedText = tooltip.Substring(ModifiedTooltipPrefix.Length);
                     _modifiedTooltipCachedFont = style.font;
@@ -119,15 +158,10 @@ namespace Dizzlow.ImpactCue
                     }
                     else
                     {
-                        var lines = _modifiedTooltipCachedText.Split('\n');
-                        var measuredWidth = 0f;
-                        for (var i = 0; i < lines.Length; i++)
-                        {
-                            ModifiedTooltipMeasureContent.text = lines[i];
-                            measuredWidth = Mathf.Max(measuredWidth, style.CalcSize(ModifiedTooltipMeasureContent).x);
-                        }
-                        _modifiedTooltipCachedWidth = Mathf.Clamp(measuredWidth + 24f, 150f, 310f);
-                        _modifiedTooltipCachedHeight = lines.Length * 18f + 18f;
+                        ModifiedTooltipMeasureContent.text = _modifiedTooltipCachedText;
+                        var measuredWidth = style.CalcSize(ModifiedTooltipMeasureContent).x;
+                        _modifiedTooltipCachedWidth = Mathf.Clamp(measuredWidth + 26f, 56f, widthLimit);
+                        _modifiedTooltipCachedHeight = Mathf.Ceil(style.CalcHeight(ModifiedTooltipMeasureContent, _modifiedTooltipCachedWidth - 24f)) + 18f;
                     }
                 }
 

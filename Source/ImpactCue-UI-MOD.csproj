@@ -1,88 +1,41 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>netstandard2.1</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>ImpactCue-UI-MOD</AssemblyName>
     <RootNamespace>Dizzlow.ImpactCue</RootNamespace>
-    <Version>2.0.3</Version>
-    <AssemblyVersion>2.0.3.0</AssemblyVersion>
-    <FileVersion>2.0.3.0</FileVersion>
-    <InformationalVersion>2.0.3-SPT4.1.6</InformationalVersion>
+    <Version>2.0.4</Version>
+    <AssemblyVersion>2.0.4.0</AssemblyVersion>
+    <FileVersion>2.0.4.0</FileVersion>
+    <InformationalVersion>2.0.4-SPT5.0.0</InformationalVersion>
     <Authors>Dizzlow</Authors>
     <Company>Dizzlow</Company>
     <Product>ImpactCue-UI-MOD</Product>
     <Description>Customizable combat feedback UI for SPT.</Description>
     <Copyright>Copyright © Dizzlow 2026</Copyright>
     <Deterministic>true</Deterministic>
-    <SptPath Condition="'$(SptPath)' == ''">D:\SPT</SptPath>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
+    <PathMap>$(MSBuildProjectDirectory)=/ImpactCue/Source</PathMap>
+    <SptPath Condition="'$(SptPath)' == ''">E:\SPT</SptPath>
   </PropertyGroup>
 
   <ItemGroup>
-    <Reference Include="BepInEx">
-      <HintPath>$(SptPath)\BepInEx\core\BepInEx.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="0Harmony">
-      <HintPath>$(SptPath)\BepInEx\core\0Harmony.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Assembly-CSharp">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="ItemComponent.Types">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\ItemComponent.Types.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Comfort">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\Comfort.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.CoreModule">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.IMGUIModule">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.IMGUIModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.ImageConversionModule">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.PhysicsModule">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.PhysicsModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.UIModule">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.UIModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.AudioModule">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.AudioModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.UnityWebRequestModule">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.UnityWebRequestModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.UnityWebRequestAudioModule">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.UnityWebRequestAudioModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.TextRenderingModule">
-      <HintPath>$(SptPath)\EscapeFromTarkov_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
+    <Reference Include="$(SptPath)\BepInEx\core\BepInEx*.dll;$(SptPath)\BepInEx\core\0Harmony.dll;$(SptPath)\BepInEx\core\Il2CppInterop.Runtime.dll;$(SptPath)\BepInEx\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />
+    <Reference Include="$(SptPath)\BepInEx\interop\*.dll" Private="false" />
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="UI\Assets\NavGeneral.rgba"><LogicalName>ImpactCue.Settings.Nav.General.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\NavCombat.rgba"><LogicalName>ImpactCue.Settings.Nav.Combat.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\NavKillFeed.rgba"><LogicalName>ImpactCue.Settings.Nav.KillFeed.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\NavAudio.rgba"><LogicalName>ImpactCue.Settings.Nav.Audio.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\NavTacticalHud.rgba"><LogicalName>ImpactCue.Settings.Nav.TacticalHud.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\NavAdvanced.rgba"><LogicalName>ImpactCue.Settings.Nav.Advanced.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\MenuControls.png" LogicalName="ImpactCue.MenuControls" />
     <EmbeddedResource Include="Audio\Presets\ApexStyle1.wav">
       <LogicalName>ImpactCue.Audio.ApexStyle1.wav</LogicalName>
     </EmbeddedResource>
@@ -123,6 +76,7 @@
     <EmbeddedResource Include="UI\Assets\DeveloperProfile.png"><LogicalName>ImpactCue.Settings.DeveloperProfile.png</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="UI\Assets\DeveloperProfileMaschine.png"><LogicalName>ImpactCue.Settings.DeveloperProfileMaschine.png</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="UI\Assets\CopyIcon.rgba"><LogicalName>ImpactCue.Settings.Controls.Copy.rgba</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="UI\Assets\ConfigFile.rgba" LogicalName="ImpactCue.Settings.Controls.ConfigFile.rgba" />
     <EmbeddedResource Include="UI\Assets\SliderThumb.rgba"><LogicalName>ImpactCue.Settings.Controls.SliderThumb.rgba</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="UI\Assets\ArmorHitShield.png"><LogicalName>ImpactCue.HitFeedback.ArmorShield.png</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="UI\Assets\MagazineHud\MagazineWhite.png"><LogicalName>ImpactCue.MagazineHud.MagazineWhite.png</LogicalName></EmbeddedResource>
@@ -147,12 +101,6 @@
     <EmbeddedResource Include="UI\Assets\HealthDamaged.rgba"><LogicalName>ImpactCue.HudIcons.HealthDamaged.rgba</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="UI\Assets\AmmoAuto.rgba"><LogicalName>ImpactCue.HudIcons.AmmoAuto.rgba</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="UI\Assets\AmmoSemi.rgba"><LogicalName>ImpactCue.HudIcons.AmmoSemi.rgba</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="UI\Assets\NavGeneral.rgba"><LogicalName>ImpactCue.Settings.Nav.General.rgba</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="UI\Assets\NavCombat.rgba"><LogicalName>ImpactCue.Settings.Nav.Combat.rgba</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="UI\Assets\NavKillFeed.rgba"><LogicalName>ImpactCue.Settings.Nav.KillFeed.rgba</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="UI\Assets\NavAudio.rgba"><LogicalName>ImpactCue.Settings.Nav.Audio.rgba</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="UI\Assets\NavTacticalHud.rgba"><LogicalName>ImpactCue.Settings.Nav.TacticalHud.rgba</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="UI\Assets\NavAdvanced.rgba"><LogicalName>ImpactCue.Settings.Nav.Advanced.rgba</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="UI\Assets\ActionMore.rgba"><LogicalName>ImpactCue.Settings.Controls.ActionMore.rgba</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="UI\Assets\ActionPlay.rgba"><LogicalName>ImpactCue.Settings.Controls.ActionPlay.rgba</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="UI\Assets\ActionSearch.rgba"><LogicalName>ImpactCue.Settings.Controls.ActionSearch.rgba</LogicalName></EmbeddedResource>

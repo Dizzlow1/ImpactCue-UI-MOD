@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using EFT;
 using UnityEngine;
 
@@ -17,7 +17,7 @@ namespace Dizzlow.ImpactCue
         private const float ScanInterval = 0.05f;
         private const float MaxDistance = 400f;
         private const int ColliderTargetCacheSoftLimit = 512;
-        private static readonly RaycastHit[] Hits = new RaycastHit[64];
+        private static readonly Il2CppStructArray<RaycastHit> Hits = new(64);
         private static readonly Dictionary<int, ColliderTargetCacheEntry> ColliderTargetCache =
             new Dictionary<int, ColliderTargetCacheEntry>();
 
@@ -27,11 +27,10 @@ namespace Dizzlow.ImpactCue
         private static float _nextScanAt;
         private static bool _cachedEnemy;
 
-        private static bool _cameraReflectionResolved;
-        private static PropertyInfo _cameraInstanceProperty;
-        private static FieldInfo _cameraInstanceField;
-        private static PropertyInfo _eftCameraProperty;
-        private static FieldInfo _eftCameraField;
+        private static Player.FirearmController _laserOwner;
+        private static bool _activeLaser;
+        private static float _nextLaserCheck;
+        private static float _retryProjectionAt;
 
         internal static bool IsEnemyUnderCrosshair(Vector2 guiCenter)
         {
@@ -47,6 +46,9 @@ namespace Dizzlow.ImpactCue
         internal static void Reset()
         {
             _camera = null;
+            _laserOwner = null;
+            _activeLaser = false;
+            _nextLaserCheck = _retryProjectionAt = 0f;
             _cameraIsEftGameplayCamera = false;
             _nextEftCameraRefreshAt = 0f;
             _nextScanAt = 0f;
@@ -107,7 +109,7 @@ namespace Dizzlow.ImpactCue
                     return false;
                 }
 
-                if (target.IsYourPlayer || ReferenceEquals(target, localPlayer))
+                if (target.IsYourPlayer || target == localPlayer)
                     continue;
 
                 if (!CombatIntrospection.IsAlivePlayer(target))
@@ -130,7 +132,7 @@ namespace Dizzlow.ImpactCue
             var instanceId = collider.GetInstanceID();
             if (ColliderTargetCache.TryGetValue(instanceId, out var cached) &&
                 cached != null &&
-                ReferenceEquals(cached.Collider, collider))
+                cached.Collider == collider)
             {
                 return cached.Player;
             }
@@ -147,7 +149,7 @@ namespace Dizzlow.ImpactCue
             return player;
         }
 
-        private static Camera ResolveCamera()
+        internal static Camera ResolveCamera()
         {
             if (_camera != null && _camera.isActiveAndEnabled && _cameraIsEftGameplayCamera)
                 return _camera;
@@ -179,65 +181,76 @@ namespace Dizzlow.ImpactCue
 
         private static Camera TryResolveEftGameplayCamera()
         {
+            try { return EFT.CameraControl.CameraManager.Instance?.Camera; }
+            catch { return null; }
+        }
+
+        internal static bool TryMuzzlePoint(Player player, out Vector2 center)
+        {
+            center = default;
+            if (player == null || Time.unscaledTime < _retryProjectionAt) return false;
             try
             {
-                EnsureCameraReflection();
-
-                object instance = null;
-                if (_cameraInstanceProperty != null)
-                    instance = _cameraInstanceProperty.GetValue(null, null);
-                else if (_cameraInstanceField != null)
-                    instance = _cameraInstanceField.GetValue(null);
-
-                if (instance == null)
-                    return null;
-
-                object cameraValue = null;
-                if (_eftCameraProperty != null)
-                    cameraValue = _eftCameraProperty.GetValue(instance, null);
-                else if (_eftCameraField != null)
-                    cameraValue = _eftCameraField.GetValue(instance);
-
-                return cameraValue as Camera;
+                var firearm = player.HandsController?.TryCast<Player.FirearmController>();
+                if (firearm == null || (Plugin.RequireLaser.Value && !LaserOn(player, firearm))) return false;
+                var camera = ResolveCamera();
+                if (camera == null) return false;
+                var origin = firearm.FireportPosition;
+                var direction = firearm.WeaponDirection;
+                if (direction.sqrMagnitude < 0.001f) return false;
+                var ray = new Ray(origin, direction);
+                var count = Physics.RaycastNonAlloc(ray, Hits, MaxDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                if (count >= Hits.Length) return false;
+                var distance = MaxDistance;
+                var root = player.transform;
+                for (var i = 0; i < count; i++)
+                {
+                    var hit = Hits[i];
+                    if (hit.distance >= distance || hit.distance < 0.01f) continue;
+                    var target = hit.collider?.transform;
+                    if (target == null || target == root || target.IsChildOf(root)) continue;
+                    distance = hit.distance;
+                }
+                var point = camera.WorldToViewportPoint(ray.GetPoint(distance));
+                if (!(point.z > 0f && point.x >= 0f && point.x <= 1f && point.y >= 0f && point.y <= 1f)) return false;
+                center = new Vector2(point.x * Screen.width, (1f - point.y) * Screen.height);
+                return true;
             }
-            catch
+            catch (Exception ex)
             {
-                return null;
+                _retryProjectionAt = Time.unscaledTime + 1f;
+                Plugin.Debug("Crosshair: " + ex.Message);
+                return false;
             }
         }
 
-        private static void EnsureCameraReflection()
+        private static bool LaserOn(Player player, Player.FirearmController firearm)
         {
-            if (_cameraReflectionResolved)
-                return;
-
-            _cameraReflectionResolved = true;
-
-            Type cameraClassType = null;
-            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-            for (var i = 0; i < assemblies.Length && cameraClassType == null; i++)
+            var now = Time.unscaledTime;
+            if (_laserOwner == firearm && now < _nextLaserCheck) return _activeLaser;
+            _nextLaserCheck = now + 0.15f;
+            _laserOwner = firearm;
+            _activeLaser = false;
+            var weapon = firearm._weaponPrefab;
+            if (weapon == null) return false;
+            var beams = weapon.GetComponentsInChildren<LaserBeam>(false);
+            foreach (var beam in beams)
             {
-                var assembly = assemblies[i];
-                try
-                {
-                    cameraClassType = assembly.GetType("EFT.CameraControl.CameraClass", false)
-                                      ?? assembly.GetType("CameraClass", false);
-                }
-                catch
-                {
-                }
+                if (beam == null || !beam.isActiveAndEnabled) continue;
+                if ((Infrared(beam.name) || Infrared(beam.BeamMaterial?.name) || Infrared(beam.PointMaterial?.name)) &&
+                    player.NightVisionObserver?.Component?.Togglable?.On != true) continue;
+                _activeLaser = true;
+                break;
             }
+            return _activeLaser;
+        }
 
-            if (cameraClassType == null)
-                return;
-
-            const BindingFlags staticFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
-            const BindingFlags instanceFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-
-            _cameraInstanceProperty = cameraClassType.GetProperty("Instance", staticFlags);
-            _cameraInstanceField = cameraClassType.GetField("Instance", staticFlags);
-            _eftCameraProperty = cameraClassType.GetProperty("Camera", instanceFlags);
-            _eftCameraField = cameraClassType.GetField("Camera", instanceFlags);
+        private static bool Infrared(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            const StringComparison mode = StringComparison.OrdinalIgnoreCase;
+            return name.Contains("infrared", mode) || name.Contains("_ir", mode) || name.Contains(" ir", mode) ||
+                   name.StartsWith("ir", mode) || name.Contains("laserir", mode);
         }
 
         private static void SortHitsByDistance(int count)

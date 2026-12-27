@@ -198,5 +198,4 @@ namespace Dizzlow.ImpactCue
         TacticalGlass,
         CombatStrip
     }
-
 }

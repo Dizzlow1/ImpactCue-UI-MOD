@@ -3,12 +3,11 @@ using System.Reflection;
 using Comfort.Common;
 using EFT;
 using EFT.Ballistics;
-using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace Dizzlow.ImpactCue
 {
-
     internal static class FikaCompatibility
     {
         private const string FikaAssemblyName = "Fika.Core";
@@ -27,7 +26,6 @@ namespace Dizzlow.ImpactCue
         private const BindingFlags AnyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private const BindingFlags AnyStatic = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
-        private static Harmony _harmony;
         private static Assembly _fikaAssembly;
         private static Type _observedPlayerType;
         private static Type _fikaPlayerType;
@@ -79,13 +77,12 @@ namespace Dizzlow.ImpactCue
         internal static bool AllowsTransits => !_patchesApplied || !_runtimeSettingsKnown || _serverAllowsTransits;
         internal static bool SharedQuestProgression => _patchesApplied && _runtimeSettingsKnown && _sharedQuestProgression;
 
-        internal static void Initialize(Harmony harmony)
+        internal static void Initialize()
         {
             if (_initialized)
                 return;
 
             _initialized = true;
-            _harmony = harmony;
 
             if (!TryFindAndPatchFika())
             {
@@ -104,7 +101,6 @@ namespace Dizzlow.ImpactCue
                 _assemblyLoadSubscribed = false;
             }
 
-            _harmony = null;
             _fikaAssembly = null;
             _observedPlayerType = null;
             _fikaPlayerType = null;
@@ -219,7 +215,7 @@ namespace Dizzlow.ImpactCue
 
         private static bool TryPatchFikaAssembly(Assembly assembly)
         {
-            if (_patchesApplied || assembly == null || _harmony == null)
+            if (_patchesApplied || assembly == null)
                 return _patchesApplied;
 
             try
@@ -237,18 +233,6 @@ namespace Dizzlow.ImpactCue
                 _downedProperty = observedPlayerType.GetProperty("Downed", AnyInstance);
                 _downedField = observedPlayerType.GetField("Downed", AnyInstance);
                 CacheFikaSettingsMembers(assembly);
-                var shotPrefix = GetPatchMethod(nameof(ObservedShotPrefix));
-                var shotPostfix = GetPostfix(nameof(ObservedShotPostfix));
-                var shotFinalizer = GetPatchMethod(nameof(ObservedShotFinalizer));
-                var killPostfix = GetPostfix(nameof(ObservedKillPostfix));
-                var questPostfix = GetPostfix(nameof(SharedQuestRuntimePostfix));
-                var reconnectPostfix = GetPostfix(nameof(ReconnectPacketPostfix));
-                var transitPostfix = GetPostfix(nameof(TransitRuntimePostfix));
-                var btrPostfix = GetPostfix(nameof(BtrRuntimePostfix));
-                var extractPostfix = GetPostfix(nameof(ExtractRuntimePostfix));
-                var localDeathPostfix = GetPostfix(nameof(LocalPlayerDeathPostfix));
-                var localDownedPostfix = GetPostfix(nameof(LocalPlayerDownedStatePostfix));
-
                 var shotPatched = 0;
                 var killPatched = 0;
                 foreach (var method in observedPlayerType.GetMethods(DeclaredInstance))
@@ -257,17 +241,11 @@ namespace Dizzlow.ImpactCue
                     {
                         if (IsObservedShotMethod(method))
                         {
-                            _harmony.CreateProcessor(method)
-                                .AddPrefix(shotPrefix)
-                                .AddPostfix(shotPostfix)
-                                .AddFinalizer(shotFinalizer)
-                                .Patch();
-                            shotPatched++;
+                            if (ImpactPatch.Install<ImpactCueObservedShotPatch>(method)) shotPatched++;
                         }
                         else if (method.Name == "OnBeenKilledByAggressor")
                         {
-                            _harmony.CreateProcessor(method).AddPostfix(killPostfix).Patch();
-                            killPatched++;
+                            if (ImpactPatch.Install<ImpactCueObservedKillPatch>(method)) killPatched++;
                         }
                     }
                     catch (Exception ex)
@@ -282,43 +260,42 @@ namespace Dizzlow.ImpactCue
                     return false;
                 }
 
-                var questPatched = PatchNamedMethods(
+                var questPatched = PatchNamedMethods<ImpactCueSharedQuestRuntimePatch>(
                     assembly.GetType(SharedQuestControllerTypeName, false),
-                    new[] { "ReceiveQuestPacket", "ReceiveQuestItemPacket", "ReceiveQuestDropItemPacket" },
-                    questPostfix);
+                    new[] { "ReceiveQuestPacket", "ReceiveQuestItemPacket", "ReceiveQuestDropItemPacket" });
 
                 var fikaClientType = assembly.GetType(FikaClientTypeName, false);
-                var reconnectPatched = PatchNamedMethods(fikaClientType,
-                    new[] { "OnReconnectPacketReceived" }, reconnectPostfix);
-                var transitPatched = PatchNamedMethods(fikaClientType,
-                    new[] { "OnSyncTransitControllersPacketReceived", "OnTransitEventPacketReceived" }, transitPostfix);
-                var dynamicWorldPatched = PatchNamedMethods(fikaClientType,
-                    new[] { "OnSpawnSyncObjectPacketReceived" }, btrPostfix);
-                transitPatched += PatchNamedMethods(
+                var reconnectPatched = PatchNamedMethods<ImpactCueReconnectPacketPatch>(fikaClientType,
+                    new[] { "OnReconnectPacketReceived" });
+                var transitPatched = PatchNamedMethods<ImpactCueTransitRuntimePatch>(fikaClientType,
+                    new[] { "OnSyncTransitControllersPacketReceived", "OnTransitEventPacketReceived" });
+                var dynamicWorldPatched = PatchNamedMethods<ImpactCueBtrRuntimePatch>(fikaClientType,
+                    new[] { "OnSpawnSyncObjectPacketReceived" });
+                transitPatched += PatchNamedMethods<ImpactCueTransitRuntimePatch>(
                     assembly.GetType(FikaHostServerTypeName, false),
-                    new[] { "OnSyncTransitControllersPacketReceived", "OnTransitInteractPacketReceived" }, transitPostfix);
+                    new[] { "OnSyncTransitControllersPacketReceived", "OnTransitInteractPacketReceived" });
 
                 var baseGameControllerType = assembly.GetType(BaseGameControllerTypeName, false);
-                transitPatched += PatchNamedMethods(baseGameControllerType,
-                    new[] { "InitializeTransitSystem" }, transitPostfix);
+                transitPatched += PatchNamedMethods<ImpactCueTransitRuntimePatch>(baseGameControllerType,
+                    new[] { "InitializeTransitSystem" });
 
-                var btrPatched = PatchNamedMethods(baseGameControllerType,
-                    new[] { "InitBTRController" }, btrPostfix);
-                btrPatched += PatchNamedMethods(
+                var btrPatched = PatchNamedMethods<ImpactCueBtrRuntimePatch>(baseGameControllerType,
+                    new[] { "InitBTRController" });
+                btrPatched += PatchNamedMethods<ImpactCueBtrRuntimePatch>(
                     assembly.GetType(BtrSpawnPacketTypeName, false),
-                    new[] { "Execute" }, btrPostfix);
+                    new[] { "Execute" });
                 dynamicWorldPatched += btrPatched;
 
-                var extractPatched = PatchNamedMethods(
+                var extractPatched = PatchNamedMethods<ImpactCueExtractRuntimePatch>(
                     assembly.GetType(ExfilCountdownPacketTypeName, false),
-                    new[] { "Execute" }, extractPostfix);
+                    new[] { "Execute" });
 
-                var localDeathPatched = PatchNamedMethods(
+                var localDeathPatched = PatchNamedMethods<ImpactCueLocalPlayerDeathPatch>(
                     _fikaPlayerType,
-                    new[] { "OnDead" }, localDeathPostfix);
-                var localDownedPatched = PatchNamedMethods(
+                    new[] { "OnDead" });
+                var localDownedPatched = PatchNamedMethods<ImpactCueLocalPlayerDownedStatePatch>(
                     _fikaPlayerType,
-                    new[] { "ToggleDowned" }, localDownedPostfix);
+                    new[] { "ToggleDowned" });
                 _localHudLifecycleHooksAvailable = localDeathPatched > 0 && localDownedPatched > 0;
 
                 _patchesApplied = true;
@@ -350,46 +327,6 @@ namespace Dizzlow.ImpactCue
                 Plugin.Log?.LogWarning("ImpactCue Fika compatibility initialization failed: " +
                     ex.GetType().Name + ": " + ex.Message);
                 return false;
-            }
-        }
-
-        private static void LocalPlayerDeathPostfix(object __instance)
-        {
-            try
-            {
-                if (!(__instance is Player player))
-                    return;
-
-                if (!player.IsYourPlayer)
-                    return;
-
-                _cachedFikaMainPlayer = player;
-
-                SetLocalPlayerDeadForHud(true, "local player died");
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Fika local-death HUD bridge failed: " +
-                             ex.GetType().Name + ": " + ex.Message);
-            }
-        }
-
-        private static void LocalPlayerDownedStatePostfix(object __instance, bool __0)
-        {
-            try
-            {
-                if (!(__instance is Player player) || !player.IsYourPlayer)
-                    return;
-
-                _cachedFikaMainPlayer = player;
-                SetLocalPlayerDeadForHud(false,
-                    __0 ? "local player entered downed state" : "local player revived");
-                _nextLocalDeathProbe = Time.realtimeSinceStartup + LocalHudStateProbeIntervalWithHooks;
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Fika local downed/revive HUD bridge failed: " +
-                             ex.GetType().Name + ": " + ex.Message);
             }
         }
 
@@ -497,20 +434,9 @@ namespace Dizzlow.ImpactCue
                 Plugin.Debug("Fika local player HUD restored (" + reason + ").");
         }
 
-        private static HarmonyMethod GetPatchMethod(string name)
+        private static int PatchNamedMethods<T>(Type type, string[] names) where T : ImpactPatch, new()
         {
-            var method = typeof(FikaCompatibility).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic);
-            return method != null ? new HarmonyMethod(method) : null;
-        }
-
-        private static HarmonyMethod GetPostfix(string name)
-        {
-            return GetPatchMethod(name);
-        }
-
-        private static int PatchNamedMethods(Type type, string[] names, HarmonyMethod postfix)
-        {
-            if (type == null || names == null || postfix == null || _harmony == null)
+            if (type == null || names == null)
                 return 0;
 
             var patched = 0;
@@ -533,8 +459,7 @@ namespace Dizzlow.ImpactCue
 
                 try
                 {
-                    _harmony.CreateProcessor(method).AddPostfix(postfix).Patch();
-                    patched++;
+                    if (ImpactPatch.Install<T>(method)) patched++;
                 }
                 catch (Exception ex)
                 {
@@ -568,212 +493,6 @@ namespace Dizzlow.ImpactCue
                    parameters[1].ParameterType == typeof(EBodyPart) &&
                    parameters[2].ParameterType == typeof(EBodyPartColliderType) &&
                    parameters[3].ParameterType == typeof(EArmorPlateCollider);
-        }
-
-        private static void ObservedShotPrefix(object __instance, DamageInfo __0, EBodyPart __1,
-            EBodyPartColliderType __2, EArmorPlateCollider __3, out int __state)
-        {
-            __state = 0;
-            try
-            {
-                if (Plugin.ImpactCueEnabled == null || !Plugin.ImpactCueEnabled.Value)
-                    return;
-                if (!(__instance is Player victim) || __0.Player == null)
-                    return;
-                if ((__0.DamageType & EDamageType.Bullet) == 0)
-                    return;
-                if (!CombatIntrospection.IsLocalActor(__0.Player))
-                    return;
-
-                __state = ShotCorrelationContext.Begin(victim, __1, __2, __3);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Fika shot correlation begin failed: " +
-                             ex.GetType().Name + ": " + ex.Message);
-            }
-        }
-
-        private static Exception ObservedShotFinalizer(Exception __exception, int __state)
-        {
-            if (__state > 0)
-            {
-                ArmorContactTracker.DiscardContext(__state);
-                ShotCorrelationContext.End(__state);
-            }
-
-            return __exception;
-        }
-
-        private static void ObservedShotPostfix(
-            object __instance,
-            DamageInfo __0,
-            EBodyPart __1,
-            PlayerHitInfo __result,
-            MethodBase __originalMethod)
-        {
-            try
-            {
-                if (Plugin.ImpactCueEnabled == null || !Plugin.ImpactCueEnabled.Value)
-                    return;
-                if (!(__instance is Player victim) || __result == null)
-                    return;
-
-                var info = __0;
-                if (info.Player == null)
-                    return;
-
-                var localAggressor = CombatIntrospection.IsLocalActor(info.Player);
-                var wantsLocalHitFeedback = localAggressor &&
-                    ((Plugin.EnableHitMarker != null && Plugin.EnableHitMarker.Value) ||
-                     (Plugin.ShowDamageNumber != null && Plugin.ShowDamageNumber.Value) ||
-                     (Plugin.HitSoundEnabled != null && Plugin.HitSoundEnabled.Value) ||
-                     (Plugin.ArmorHitIconEnabled != null && Plugin.ArmorHitIconEnabled.Value));
-                var trackKillFeedHit = Plugin.EnableKillFeed != null && Plugin.EnableKillFeed.Value &&
-                                       (localAggressor || (Plugin.OwnKillsOnly != null && !Plugin.OwnKillsOnly.Value));
-                if (!wantsLocalHitFeedback && !trackKillFeedHit)
-                    return;
-
-                var bodyPart = __1;
-                var lethal = ResolveActualDeath(victim);
-                if (trackKillFeedHit)
-                    CombatRuntime.RecordBulletHit(victim, info, bodyPart, true, lethal, localAggressor);
-
-                if (!wantsLocalHitFeedback || victim.IsYourPlayer)
-                    return;
-
-                bool? armorContact = null;
-                if (__originalMethod == null || __originalMethod.Name != "HandleSniperShot")
-                    armorContact = __result.Material != MaterialType.Body;
-
-                CombatRuntime.ReportHit(victim, info, bodyPart, true, lethal, armorContact);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Fika observed-hit bridge failed: " +
-                             ex.GetType().Name + ": " + ex.Message);
-            }
-        }
-
-        private static void ObservedKillPostfix(
-            object __instance,
-            object __0,
-            object __1,
-            EBodyPart __2)
-        {
-            try
-            {
-                if (Plugin.ImpactCueEnabled == null || !Plugin.ImpactCueEnabled.Value)
-                    return;
-                if (!(__instance is Player victim) || IsFikaDowned(victim))
-                    return;
-
-                object aggressor = __0;
-                object killWeapon = null;
-                if (__1 is DamageInfo damageInfo)
-                {
-                    killWeapon = damageInfo.Weapon;
-                    if (aggressor == null && damageInfo.Player != null)
-                        aggressor = damageInfo.Player;
-                }
-
-                var bodyPart = __2;
-                var localKill = CombatIntrospection.IsLocalActor(aggressor);
-                CombatRuntime.ReportKill(victim, aggressor, bodyPart, true, localKill, killWeapon);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Fika observed-kill bridge failed: " +
-                             ex.GetType().Name + ": " + ex.Message);
-            }
-        }
-
-        private static void SharedQuestRuntimePostfix()
-        {
-            try
-            {
-                HudTelemetryRuntime.NotifyCompatibilityQuestRuntimeChanged();
-                ArmCurrentWorldSyncProbes(StartupWorldSyncProbeLimit);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Fika shared-quest refresh failed: " + ex.GetType().Name + ": " + ex.Message);
-            }
-        }
-
-        private static void TransitRuntimePostfix()
-        {
-            try
-            {
-                RefreshServerBackedRuntimeSettings(false);
-                HudTelemetryRuntime.NotifyCompatibilityTransitRuntimeChanged();
-                ArmCurrentWorldSyncProbes(StartupWorldSyncProbeLimit);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Fika transit refresh failed: " + ex.GetType().Name + ": " + ex.Message);
-            }
-        }
-
-        private static void ExtractRuntimePostfix()
-        {
-            try
-            {
-                HudTelemetryRuntime.NotifyCompatibilityExtractRuntimeChanged();
-                ArmCurrentWorldSyncProbes(StartupWorldSyncProbeLimit);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Fika extract/train refresh failed: " + ex.GetType().Name + ": " + ex.Message);
-            }
-        }
-
-        private static void BtrRuntimePostfix()
-        {
-            try
-            {
-                RefreshServerBackedRuntimeSettings(false);
-                HudTelemetryRuntime.NotifyCompatibilityDynamicWorldChanged();
-                ArmCurrentWorldSyncProbes(StartupWorldSyncProbeLimit);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Fika BTR refresh failed: " + ex.GetType().Name + ": " + ex.Message);
-            }
-        }
-
-        private static void ReconnectPacketPostfix(object __0)
-        {
-            try
-            {
-                var packet = __0;
-                if (packet == null)
-                {
-                    ArmCurrentWorldSyncProbes(ReconnectWorldSyncProbeLimit);
-                    return;
-                }
-
-                var isRequest = TryReadBool(packet, "IsRequest");
-                if (isRequest.HasValue && isRequest.Value)
-                    return;
-
-                var typeText = ReadMemberText(packet, "Type");
-                if (string.Equals(typeText, "Quests", StringComparison.OrdinalIgnoreCase))
-                    HudTelemetryRuntime.NotifyCompatibilityQuestRuntimeChanged();
-
-                if (string.Equals(typeText, "Finished", StringComparison.OrdinalIgnoreCase))
-                {
-                    RefreshServerBackedRuntimeSettings(true);
-                    HudTelemetryRuntime.NotifyCompatibilityRuntimeSynchronized(GetCurrentFikaWorld());
-                }
-
-                ArmCurrentWorldSyncProbes(ReconnectWorldSyncProbeLimit);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Fika reconnect refresh failed: " +
-                             ex.GetType().Name + ": " + ex.Message);
-            }
         }
 
         private static void CacheFikaSettingsMembers(Assembly assembly)
@@ -1044,6 +763,288 @@ namespace Dizzlow.ImpactCue
             catch
             {
                 return false;
+            }
+        }
+
+        private sealed class ImpactCueSharedQuestRuntimePatch : ImpactPatch
+        {
+            [PatchPostfix]
+            private static void SharedQuestRuntimePostfix()
+            {
+                try
+                {
+                    HudTelemetryRuntime.NotifyCompatibilityQuestRuntimeChanged();
+                    ArmCurrentWorldSyncProbes(StartupWorldSyncProbeLimit);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Debug("Fika shared-quest refresh failed: " + ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+        }
+
+        private sealed class ImpactCueTransitRuntimePatch : ImpactPatch
+        {
+            [PatchPostfix]
+            private static void TransitRuntimePostfix()
+            {
+                try
+                {
+                    RefreshServerBackedRuntimeSettings(false);
+                    HudTelemetryRuntime.NotifyCompatibilityTransitRuntimeChanged();
+                    ArmCurrentWorldSyncProbes(StartupWorldSyncProbeLimit);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Debug("Fika transit refresh failed: " + ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+        }
+
+        private sealed class ImpactCueBtrRuntimePatch : ImpactPatch
+        {
+            [PatchPostfix]
+            private static void BtrRuntimePostfix()
+            {
+                try
+                {
+                    RefreshServerBackedRuntimeSettings(false);
+                    HudTelemetryRuntime.NotifyCompatibilityDynamicWorldChanged();
+                    ArmCurrentWorldSyncProbes(StartupWorldSyncProbeLimit);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Debug("Fika BTR refresh failed: " + ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+        }
+
+        private sealed class ImpactCueExtractRuntimePatch : ImpactPatch
+        {
+            [PatchPostfix]
+            private static void ExtractRuntimePostfix()
+            {
+                try
+                {
+                    HudTelemetryRuntime.NotifyCompatibilityExtractRuntimeChanged();
+                    ArmCurrentWorldSyncProbes(StartupWorldSyncProbeLimit);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Debug("Fika extract/train refresh failed: " + ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+        }
+
+        private sealed class ImpactCueLocalPlayerDeathPatch : ImpactPatch
+        {
+            [PatchPostfix]
+            private static void LocalPlayerDeathPostfix(object __instance)
+            {
+                try
+                {
+                    if (!(__instance is Player player))
+                        return;
+
+                    if (!player.IsYourPlayer)
+                        return;
+
+                    _cachedFikaMainPlayer = player;
+
+                    SetLocalPlayerDeadForHud(true, "local player died");
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Debug("Fika local-death HUD bridge failed: " +
+                                 ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+        }
+
+        private sealed class ImpactCueLocalPlayerDownedStatePatch : ImpactPatch
+        {
+            [PatchPostfix]
+            private static void LocalPlayerDownedStatePostfix(object __instance, bool __0)
+            {
+                try
+                {
+                    if (!(__instance is Player player) || !player.IsYourPlayer)
+                        return;
+
+                    _cachedFikaMainPlayer = player;
+                    SetLocalPlayerDeadForHud(false,
+                        __0 ? "local player entered downed state" : "local player revived");
+                    _nextLocalDeathProbe = Time.realtimeSinceStartup + LocalHudStateProbeIntervalWithHooks;
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Debug("Fika local downed/revive HUD bridge failed: " +
+                                 ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+        }
+
+        private sealed class ImpactCueReconnectPacketPatch : ImpactPatch
+        {
+            [PatchPostfix]
+            private static void ReconnectPacketPostfix(object __0)
+            {
+                try
+                {
+                    var packet = __0;
+                    if (packet == null)
+                    {
+                        ArmCurrentWorldSyncProbes(ReconnectWorldSyncProbeLimit);
+                        return;
+                    }
+
+                    var isRequest = TryReadBool(packet, "IsRequest");
+                    if (isRequest.HasValue && isRequest.Value)
+                        return;
+
+                    var typeText = ReadMemberText(packet, "Type");
+                    if (string.Equals(typeText, "Quests", StringComparison.OrdinalIgnoreCase))
+                        HudTelemetryRuntime.NotifyCompatibilityQuestRuntimeChanged();
+
+                    if (string.Equals(typeText, "Finished", StringComparison.OrdinalIgnoreCase))
+                    {
+                        RefreshServerBackedRuntimeSettings(true);
+                        HudTelemetryRuntime.NotifyCompatibilityRuntimeSynchronized(GetCurrentFikaWorld());
+                    }
+
+                    ArmCurrentWorldSyncProbes(ReconnectWorldSyncProbeLimit);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Debug("Fika reconnect refresh failed: " +
+                                 ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+        }
+
+        private sealed class ImpactCueObservedKillPatch : ImpactPatch
+        {
+            [PatchPostfix]
+            private static void ObservedKillPostfix(
+                object __instance,
+                object __0,
+                object __1,
+                EBodyPart __2)
+            {
+                try
+                {
+                    if (Plugin.ImpactCueEnabled == null || !Plugin.ImpactCueEnabled.Value)
+                        return;
+                    if (!(__instance is Player victim) || IsFikaDowned(victim))
+                        return;
+
+                    object aggressor = __0;
+                    object killWeapon = null;
+                    if (__1 is DamageInfo damageInfo)
+                    {
+                        killWeapon = damageInfo.Weapon;
+                        if (aggressor == null && damageInfo.Player != null)
+                            aggressor = damageInfo.Player;
+                    }
+
+                    var bodyPart = __2;
+                    var localKill = CombatIntrospection.IsLocalActor(aggressor);
+                    CombatRuntime.ReportKill(victim, aggressor, bodyPart, true, localKill, killWeapon, __1 is DamageInfo hit ? hit : null);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Debug("Fika observed-kill bridge failed: " +
+                                 ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+        }
+
+        private sealed class ImpactCueObservedShotPatch : ImpactPatch
+        {
+            [PatchPrefix]
+            private static void ObservedShotPrefix(object __instance, DamageInfo __0, EBodyPart __1,
+                EBodyPartColliderType __2, EArmorPlateCollider __3, out int __state)
+            {
+                __state = 0;
+                try
+                {
+                    if (Plugin.ImpactCueEnabled == null || !Plugin.ImpactCueEnabled.Value)
+                        return;
+                    if (!(__instance is Player victim) || __0.Player == null)
+                        return;
+                    if ((__0.DamageType & EDamageType.Bullet) == 0)
+                        return;
+                    if (!CombatIntrospection.IsLocalActor(__0.Player))
+                        return;
+
+                    __state = ShotCorrelationContext.Begin(victim, __1, __2, __3);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Debug("Fika shot correlation begin failed: " +
+                                 ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+            [PatchPostfix]
+            private static void ObservedShotPostfix(
+                object __instance,
+                DamageInfo __0,
+                EBodyPart __1,
+                PlayerHitInfo __result,
+                MethodBase __originalMethod)
+            {
+                try
+                {
+                    if (Plugin.ImpactCueEnabled == null || !Plugin.ImpactCueEnabled.Value)
+                        return;
+                    if (!(__instance is Player victim) || __result == null)
+                        return;
+
+                    var info = __0;
+                    if (info.Player == null)
+                        return;
+
+                    var localAggressor = CombatIntrospection.IsLocalActor(info.Player);
+                    var wantsLocalHitFeedback = localAggressor &&
+                        ((Plugin.EnableHitMarker != null && Plugin.EnableHitMarker.Value) ||
+                         (Plugin.ShowDamageNumber != null && Plugin.ShowDamageNumber.Value) ||
+                         (Plugin.HitSoundEnabled != null && Plugin.HitSoundEnabled.Value) ||
+                         (Plugin.ArmorHitIconEnabled != null && Plugin.ArmorHitIconEnabled.Value));
+                    var trackKillFeedHit = Plugin.EnableKillFeed != null && Plugin.EnableKillFeed.Value &&
+                                           (localAggressor || (Plugin.OwnKillsOnly != null && !Plugin.OwnKillsOnly.Value));
+                    if (!wantsLocalHitFeedback && !trackKillFeedHit)
+                        return;
+
+                    var bodyPart = __1;
+                    var lethal = ResolveActualDeath(victim);
+                    if (trackKillFeedHit)
+                        CombatRuntime.RecordBulletHit(victim, info, bodyPart, true, lethal, localAggressor);
+
+                    if (!wantsLocalHitFeedback || victim.IsYourPlayer)
+                        return;
+
+                    bool? armorContact = null;
+                    if (__originalMethod == null || __originalMethod.Name != "HandleSniperShot")
+                        armorContact = __result.Material != MaterialType.Body;
+
+                    CombatRuntime.ReportHit(victim, info, bodyPart, true, lethal, armorContact);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Debug("Fika observed-hit bridge failed: " +
+                                 ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+            [PatchFinalizer]
+            private static Exception ObservedShotFinalizer(Exception __exception, int __state)
+            {
+                if (__state > 0)
+                {
+                    ArmorContactTracker.DiscardContext(__state);
+                    ShotCorrelationContext.End(__state);
+                }
+
+                return __exception;
             }
         }
     }

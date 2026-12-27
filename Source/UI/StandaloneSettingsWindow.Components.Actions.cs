@@ -11,15 +11,18 @@ namespace Dizzlow.ImpactCue
         internal static bool DrawActionButton(
             string label,
             ActionButtonKind kind = ActionButtonKind.Standard,
-            float height = 38f,
+            float height = 32f,
             string animationKey = null)
         {
             EnsureStyles();
+            height = Mathf.Min(height, 34f);
             var rect = GUILayoutUtility.GetRect(
                 120f,
                 height,
                 GUILayout.ExpandWidth(true),
                 GUILayout.Height(height));
+            if (rect.width > 380f)
+                rect.width = Mathf.Min(rect.width, Mathf.Max(224f, GetActionButtonMinimumWidth(label, kind) + 22f));
             return DrawActionButtonRect(rect, label, kind, animationKey ?? (kind + ":" + label), false);
         }
 
@@ -37,8 +40,7 @@ namespace Dizzlow.ImpactCue
                 height,
                 GUILayout.Width(width),
                 GUILayout.Height(height));
-            var centerLabel = string.IsNullOrEmpty(GetActionButtonHint(kind));
-            return DrawActionButtonRect(rect, label, kind, animationKey, centerLabel);
+            return DrawActionButtonRect(rect, label, kind, animationKey, true);
         }
 
         private static float GetActionButtonMinimumWidth(string label, ActionButtonKind kind)
@@ -47,9 +49,7 @@ namespace Dizzlow.ImpactCue
             var labelWidth = _gameButtonTextStyle != null
                 ? MeasureGuiTextWidth(_gameButtonTextStyle, displayLabel)
                 : (displayLabel != null ? displayLabel.Length * 8f : 0f);
-            var hint = GetActionButtonHint(kind);
-            var hintWidth = string.IsNullOrEmpty(hint) ? 0f : 64f;
-            return Mathf.Ceil(labelWidth + hintWidth + 38f);
+            return Mathf.Ceil(labelWidth + 26f);
         }
 
         private static string GetActionButtonDisplayLabel(string label, ActionButtonKind kind)
@@ -60,21 +60,6 @@ namespace Dizzlow.ImpactCue
             if (kind == ActionButtonKind.Stop)
                 return "■  " + text;
             return text;
-        }
-
-        private static string GetActionButtonHint(ActionButtonKind kind)
-        {
-            switch (kind)
-            {
-                case ActionButtonKind.Preview:
-                    return LocalizationManager.GetUiText("settings.action.preview", "PREVIEW");
-                case ActionButtonKind.HudEditActive:
-                    return LocalizationManager.GetUiText("settings.action.active", "ACTIVE");
-                case ActionButtonKind.Primary:
-                    return LocalizationManager.GetUiText("settings.action.open", "OPEN");
-                default:
-                    return string.Empty;
-            }
         }
 
         private static bool DrawActionButtonRect(
@@ -97,16 +82,17 @@ namespace Dizzlow.ImpactCue
 
             if (currentEvent == null || currentEvent.type == EventType.Repaint)
             {
-                var baseColor = SettingsUiTheme.Colors.Surface;
-                var hoverColor = SettingsUiTheme.Colors.SurfaceHover;
+                var baseColor = SettingsUiTheme.Colors.ControlSurface;
+                var hoverColor = SettingsUiTheme.Colors.ControlSurfaceHover;
                 var accent = GetInterfaceAccentColor();
                 var textColor = SettingsUiTheme.Colors.TextPrimary;
 
                 switch (kind)
                 {
                     case ActionButtonKind.Primary:
-                        baseColor = Color.Lerp(SettingsUiTheme.Colors.PrimarySurface, accent, 0.14f);
-                        hoverColor = Color.Lerp(SettingsUiTheme.Colors.PrimarySurfaceHover, accent, 0.26f);
+                        baseColor = Color.Lerp(SettingsUiTheme.Colors.ControlSurface, accent, .24f);
+                        hoverColor = Color.Lerp(SettingsUiTheme.Colors.ControlSurfaceHover, accent, .36f);
+                        textColor = Color.white;
                         break;
                     case ActionButtonKind.Preview:
                         baseColor = Color.Lerp(SettingsUiTheme.Colors.PreviewSurface, accent, 0.10f);
@@ -121,6 +107,7 @@ namespace Dizzlow.ImpactCue
                         baseColor = SettingsUiTheme.Colors.DangerSurface;
                         hoverColor = SettingsUiTheme.Colors.DangerSurfaceHover;
                         accent = SettingsUiTheme.Colors.DangerAccent;
+                        textColor = Color.Lerp(accent, Color.white, .54f);
                         break;
                     case ActionButtonKind.HudEditActive:
                         baseColor = Color.Lerp(SettingsUiTheme.Colors.ActiveSurface, accent, 0.20f);
@@ -132,34 +119,15 @@ namespace Dizzlow.ImpactCue
                 var background = Color.Lerp(baseColor, hoverColor, hover);
                 background = Color.Lerp(background, SettingsUiTheme.Colors.SurfacePressed, press * 0.22f);
                 var borderColor = Color.Lerp(
-                    SettingsUiTheme.Colors.BorderSubtle,
+                    kind == ActionButtonKind.Primary ? GetInterfaceAccentColor(.42f) : SettingsUiTheme.Colors.BorderSubtle,
                     new Color(accent.r, accent.g, accent.b, 0.32f),
                     hover);
                 DrawRoundedPanelApprox(rect, background, borderColor, SettingsUiTheme.Metrics.RadiusControl);
-                if (hover > 0.01f && GUI.enabled)
-                {
-                    DrawSolidRect(
-                        new Rect(rect.x + 11f, rect.y + 2f, Mathf.Max(0f, rect.width - 22f), 1f),
-                        new Color(0.87f, 0.91f, 0.96f, SettingsUiTheme.Colors.ControlTopHighlight.a * hover));
-                }
-
                 var labelText = GetActionButtonDisplayLabel(label, kind);
-                var hint = GetActionButtonHint(kind);
-                Rect labelRect;
-                if (centerLabel)
-                {
-                    labelRect = rect;
-                }
-                else
-                {
-                    var leftPadding = 14f + hover * 1.5f;
-                    var rightPadding = string.IsNullOrEmpty(hint) ? 14f : 78f;
-                    labelRect = new Rect(
-                        rect.x + leftPadding,
-                        rect.y,
-                        Mathf.Max(8f, rect.width - leftPadding - rightPadding),
-                        rect.height);
-                }
+                var space = !centerLabel && kind == ActionButtonKind.Primary ? 32f : 10f;
+                var labelRect = new Rect(rect.x + 10f, rect.y + press, Mathf.Max(1f, rect.width - 10f - space), rect.height - press);
+                if (space > 10f)
+                    MenuGlyph(MenuIcon.ChevronRight, new Rect(rect.xMax - 26f, rect.center.y - 8f, 16f, 16f), SettingsUiTheme.Colors.TextSecondary);
 
                 var oldColor = _gameButtonTextStyle.normal.textColor;
                 var oldAlignment = _gameButtonTextStyle.alignment;
@@ -168,16 +136,13 @@ namespace Dizzlow.ImpactCue
                     _gameButtonTextStyle.normal.textColor = textColor;
                     if (centerLabel)
                         _gameButtonTextStyle.alignment = TextAnchor.MiddleCenter;
-                    GUI.Label(labelRect, labelText, _gameButtonTextStyle);
+                    DrawFittedMenuLabel(labelRect, labelText, _gameButtonTextStyle);
                 }
                 finally
                 {
                     _gameButtonTextStyle.normal.textColor = oldColor;
                     _gameButtonTextStyle.alignment = oldAlignment;
                 }
-
-                if (!string.IsNullOrEmpty(hint))
-                    GUI.Label(new Rect(rect.xMax - 68f, rect.y, 54f, rect.height), hint, _gameButtonHintStyle);
             }
 
             return GUI.Button(rect, GUIContent.none, GUIStyle.none);
@@ -233,6 +198,8 @@ namespace Dizzlow.ImpactCue
             {
                 if (string.Equals(key, "Body Hit Preset", StringComparison.Ordinal))
                     return InlinePreviewAction.FleshHitSound;
+                if (string.Equals(key, "Armor Break Preset", StringComparison.Ordinal))
+                    return InlinePreviewAction.ArmorBreakSound;
                 if (string.Equals(key, "Armor Hit Preset", StringComparison.Ordinal))
                     return InlinePreviewAction.ArmorHitSound;
                 if (string.Equals(key, "Head Hit Preset", StringComparison.Ordinal))
@@ -264,10 +231,10 @@ namespace Dizzlow.ImpactCue
                 entry,
                 "inline-preview:");
             var rect = GUILayoutUtility.GetRect(
-                36f,
-                28f,
-                GUILayout.Width(36f),
-                GUILayout.Height(28f));
+                32f,
+                30f,
+                GUILayout.Width(32f),
+                GUILayout.Height(30f));
 
             if (DrawInlinePlayButton(rect, animationKey, active))
                 TriggerInlinePreview(action);
@@ -295,10 +262,10 @@ namespace Dizzlow.ImpactCue
             {
                 var accent = GetInterfaceAccentColor();
                 var baseColor = active
-                    ? SettingsUiTheme.Colors.InlinePreviewActive
+                    ? Color.Lerp(SettingsUiTheme.Colors.ControlSurface, accent, .2f)
                     : SettingsUiTheme.Colors.InlinePreviewSurface;
                 var hoverColor = active
-                    ? SettingsUiTheme.Colors.InlinePreviewActiveHover
+                    ? Color.Lerp(SettingsUiTheme.Colors.ControlSurfaceHover, accent, .3f)
                     : SettingsUiTheme.Colors.InlinePreviewSurfaceHover;
 
                 var background = Color.Lerp(baseColor, hoverColor, hover);
@@ -306,14 +273,7 @@ namespace Dizzlow.ImpactCue
                     background,
                     SettingsUiTheme.Colors.SurfacePressed,
                     press * 0.20f);
-                DrawRoundedFillApprox(rect, background, SettingsUiTheme.Metrics.RadiusMedium);
-
-                DrawSolidRect(
-                    new Rect(rect.x, rect.y, 2f + hover * 1.5f, rect.height),
-                    new Color(accent.r, accent.g, accent.b, 0.58f + hover * 0.35f));
-                DrawSolidRect(
-                    new Rect(rect.x, rect.yMax - 1f, rect.width, 1f),
-                    new Color(accent.r, accent.g, accent.b, active ? 0.72f : 0.18f + hover * 0.42f));
+                DrawRoundedFillApprox(rect, active ? Color.Lerp(background, accent, .19f) : background, SettingsUiTheme.Metrics.RadiusMedium);
 
                 EnsureControlImageTextures();
                 var iconSize = 14f;
@@ -379,6 +339,9 @@ namespace Dizzlow.ImpactCue
                     break;
                 case InlinePreviewAction.FleshHitSound:
                     HitSoundManager.Preview(HitSoundVariant.Flesh);
+                    break;
+                case InlinePreviewAction.ArmorBreakSound:
+                    HitSoundManager.Preview(HitSoundVariant.Break);
                     break;
                 case InlinePreviewAction.ArmorHitSound:
                     HitSoundManager.Preview(HitSoundVariant.Armor);

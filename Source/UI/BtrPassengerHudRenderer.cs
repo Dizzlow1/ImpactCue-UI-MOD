@@ -1,4 +1,4 @@
-﻿using EFT;
+using EFT;
 using EFT.UI;
 using UnityEngine;
 
@@ -21,22 +21,21 @@ namespace Dizzlow.ImpactCue
             typeof(CommonUI).GetField("TraderDialogScreen",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
 
-
         private const string BtrPassengerTopViewResourceName = "ImpactCue.HudIcons.BtrPassengerTopViewSimple.png";
         private static Texture2D _btrPassengerTopViewTexture;
         private static bool _btrPassengerTopViewTextureTried;
 
-        private static void DrawBtrPassengerHud(bool editing)
+        private static void DrawBtrPassengerHud(bool editing, bool previewing = false)
         {
             if (Plugin.BtrPassengerHudEnabled == null || !Plugin.BtrPassengerHudEnabled.Value)
                 return;
-            if (!editing && StandaloneSettingsWindow.IsOpen)
+            if (!previewing && StandaloneSettingsWindow.IsOpen)
                 return;
-            if (!editing && IsBtrPassengerServiceUiOpen())
+            if (!previewing && IsBtrPassengerServiceUiOpen())
                 return;
 
             var snapshot = HudTelemetryRuntime.CurrentBtrPassengerSnapshot;
-            if (!editing)
+            if (!previewing)
             {
                 if (snapshot == null || !snapshot.Valid || snapshot.PlayerState != EPlayerBtrState.Inside)
                     return;
@@ -93,13 +92,13 @@ namespace Dizzlow.ImpactCue
                 var side0Y = root.y + 61f * scale;
                 var side1Y = root.y + 31f * scale;
 
-                var leftSeat1Occupied = editing || snapshot.LeftSeat1Occupied;
-                var leftSeat0Occupied = editing || snapshot.LeftSeat0Occupied;
-                var rightSeat0Occupied = editing ? false : snapshot.RightSeat0Occupied;
-                var rightSeat1Occupied = editing ? true : snapshot.RightSeat1Occupied;
-                var sideId = editing ? 0 : snapshot.SideId;
-                var placeId = editing ? 0 : snapshot.PlaceId;
-                var passengerCount = editing ? 3 : snapshot.PassengerCount;
+                var leftSeat1Occupied = previewing || snapshot.LeftSeat1Occupied;
+                var leftSeat0Occupied = previewing || snapshot.LeftSeat0Occupied;
+                var rightSeat0Occupied = previewing ? false : snapshot.RightSeat0Occupied;
+                var rightSeat1Occupied = previewing ? true : snapshot.RightSeat1Occupied;
+                var sideId = previewing ? 0 : snapshot.SideId;
+                var placeId = previewing ? 0 : snapshot.PlaceId;
+                var passengerCount = previewing ? 3 : snapshot.PassengerCount;
 
                 DrawBtrPassengerSeat(
                     new Rect(rearX, side0Y, seatSize, seatSize),
@@ -122,7 +121,7 @@ namespace Dizzlow.ImpactCue
                     sideId == 1 && placeId == 1,
                     opacity);
 
-                DrawBtrPassengerStatus(root, snapshot, passengerCount, editing, scale, opacity);
+                DrawBtrPassengerStatus(root, snapshot, passengerCount, previewing, scale, opacity);
 
                 if (editing)
                 {
@@ -143,7 +142,6 @@ namespace Dizzlow.ImpactCue
                 GUI.matrix = previousMatrix;
             }
         }
-
 
         private static bool IsBtrPassengerServiceUiOpen()
         {
@@ -402,7 +400,7 @@ namespace Dizzlow.ImpactCue
                             hideFlags = HideFlags.HideAndDontSave
                         };
 
-                        if (!texture.LoadImage(bytes, true))
+                        if (!ImageConversion.LoadImage(texture, bytes, true))
                         {
                             Object.Destroy(texture);
                             return null;
@@ -663,7 +661,7 @@ namespace Dizzlow.ImpactCue
                         80f * scale, 80f * scale), GetBtrGaugeFaceTexture(), ScaleMode.StretchToFill, true);
                 }
                 finally { GUI.color = oldColor; }
-
+    
                 _btrPassengerInfoStyle.fontSize = Mathf.Max(5, Mathf.RoundToInt(7f * scale));
                 for (var i = 0; i < BtrGaugeLabels.Length; i++)
                 {
@@ -672,7 +670,7 @@ namespace Dizzlow.ImpactCue
                     GUI.Label(new Rect(position.x - 9f * scale, position.y - 5f * scale,
                         18f * scale, 10f * scale), BtrGaugeLabels[i], _btrPassengerInfoStyle);
                 }
-
+    
                 if (speedValid)
                 {
                     var direction = BtrGaugeDirection(speedKmh);
@@ -681,7 +679,7 @@ namespace Dizzlow.ImpactCue
                 }
                 DrawCircleFill(new Rect(center.x - 2.4f * scale, center.y - 2.4f * scale,
                     4.8f * scale, 4.8f * scale), red);
-
+    
                 _btrPassengerStatusStyle.fontSize = Mathf.Max(7, Mathf.RoundToInt(12f * scale));
                 _btrPassengerStatusStyle.normal.textColor = labelColor;
                 GUI.Label(new Rect(center.x - 14f * scale, center.y + 23f * scale,
@@ -690,7 +688,6 @@ namespace Dizzlow.ImpactCue
                 _btrPassengerInfoStyle.normal.textColor = faintColor;
                 GUI.Label(new Rect(center.x - 16f * scale, root.y + 82f * scale,
                     32f * scale, 9f * scale), "km/h", _btrPassengerInfoStyle);
-
             }
 
             _btrPassengerInfoStyle.fontSize = Mathf.Max(5, Mathf.RoundToInt(7f * scale));

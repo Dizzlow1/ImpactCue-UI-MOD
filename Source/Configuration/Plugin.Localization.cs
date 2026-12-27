@@ -10,7 +10,7 @@ namespace Dizzlow.ImpactCue
         {
             if (InterfaceLanguage != null)
             {
-                var legacy = InterfaceLanguage.Value ?? "Auto";
+                var legacy = InterfaceLanguage.Value ?? "en";
                 if (string.Equals(legacy, "English", StringComparison.OrdinalIgnoreCase))
                     InterfaceLanguage.Value = "en";
                 else if (string.Equals(legacy, "Japanese", StringComparison.OrdinalIgnoreCase) ||
@@ -18,7 +18,7 @@ namespace Dizzlow.ImpactCue
                     InterfaceLanguage.Value = "ja";
             }
 
-            LocalizationManager.Reload(InterfaceLanguage != null ? InterfaceLanguage.Value : "Auto");
+            LocalizationManager.Reload(InterfaceLanguage != null ? InterfaceLanguage.Value : "en");
             ApplyLocalizationToConfig();
 
             if (InterfaceLanguage != null)
@@ -30,7 +30,7 @@ namespace Dizzlow.ImpactCue
 
         private void OnInterfaceLanguageChanged(object sender, EventArgs args)
         {
-            LocalizationManager.Reload(InterfaceLanguage != null ? InterfaceLanguage.Value : "Auto");
+            LocalizationManager.Reload(InterfaceLanguage != null ? InterfaceLanguage.Value : "en");
             ApplyLocalizationToConfig();
             StandaloneSettingsWindow.MarkLayoutDirty();
             Logger.LogInfo("ImpactCue locale changed to: " + LocalizationManager.ActiveLanguageCode +
@@ -82,6 +82,5 @@ namespace Dizzlow.ImpactCue
         {
             return SettingsMetadataCatalog.Resolve(section, key).DefaultAdvanced;
         }
-
     }
 }

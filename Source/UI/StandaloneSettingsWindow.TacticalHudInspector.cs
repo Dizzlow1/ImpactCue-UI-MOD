@@ -54,7 +54,12 @@ namespace Dizzlow.ImpactCue
 
         private static string _tacticalHudSelectedElement = string.Empty;
         private static bool _tacticalHudAdvancedOpen;
-        private static bool _tacticalHudPresetListOpen;
+        private static int _tacticalHudCandidate = -1;
+        private static bool _drawingPresetOption;
+        private static ClassicMenuValues.AmmoExample _previewAmmo;
+        private static bool _tacticalActualLayout => !_drawingPresetOption && _tacticalHudAdvancedOpen && _hudPage == HudPage.Layout &&
+            Plugin.StatusIndependentElementLayout?.Value == true;
+
         private static bool _tacticalHudInspectorStackedControls;
         private static CompactHudPreset _tacticalHudLastPreset = (CompactHudPreset)(-1);
         private static CompactHudPreset _tacticalHudBindingPreset = (CompactHudPreset)(-1);
@@ -68,7 +73,9 @@ namespace Dizzlow.ImpactCue
             TacticalHudElementMap.Clear();
             _tacticalHudSelectedElement = string.Empty;
             _tacticalHudAdvancedOpen = false;
-            _tacticalHudPresetListOpen = false;
+            _tacticalHudCandidate = -1;
+            _pendingHudDetails = false;
+            _measuredPartStyle = null;
             _tacticalHudInspectorStackedControls = false;
             _tacticalHudLastPreset = (CompactHudPreset)(-1);
             _tacticalHudBindingPreset = (CompactHudPreset)(-1);
@@ -102,152 +109,6 @@ namespace Dizzlow.ImpactCue
             return IsCompactHudInspectorSubcategory(categoryId) ? "hud_general" : categoryId;
         }
 
-        private static void DrawTacticalHudInspectorPage(float width)
-        {
-            EnsureStyles();
-
-            var preset = Plugin.PlayerStatusHudPreset != null
-                ? Plugin.PlayerStatusHudPreset.Value
-                : CompactHudPreset.Default;
-
-            if (_tacticalHudLastPreset != preset)
-            {
-                _tacticalHudLastPreset = preset;
-                _tacticalHudSelectedElement = string.Empty;
-            }
-
-            if (_tacticalHudBindingPreset != preset || TacticalHudElementBuffer.Count == 0)
-            {
-                BuildTacticalHudElementBuffer(preset);
-                _tacticalHudBindingPreset = preset;
-            }
-            EnsureTacticalHudSelectedElement();
-
-            var twoColumn = width >= 900f && GetInterfaceFontScale() <= 1.16f;
-            if (twoColumn)
-            {
-                GUILayout.BeginHorizontal();
-                try
-                {
-                    GUILayout.BeginVertical(GUILayout.Width(Mathf.Max(330f, width * 0.40f)));
-                    try
-                    {
-                        _tacticalHudInspectorStackedControls = true;
-                        DrawTacticalHudOverviewCard(preset);
-                        GUILayout.Space(10f);
-                        DrawTacticalHudSelectedElementCard(preset);
-                    }
-                    finally
-                    {
-                        _tacticalHudInspectorStackedControls = false;
-                        GUILayout.EndVertical();
-                    }
-
-                    GUILayout.Space(10f);
-
-                    GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
-                    try
-                    {
-                        DrawTacticalHudPreviewCard(preset);
-                    }
-                    finally
-                    {
-                        GUILayout.EndVertical();
-                    }
-                }
-                finally
-                {
-                    GUILayout.EndHorizontal();
-                }
-            }
-            else
-            {
-                DrawTacticalHudOverviewCard(preset);
-                GUILayout.Space(10f);
-                DrawTacticalHudPreviewCard(preset);
-                GUILayout.Space(10f);
-                DrawTacticalHudSelectedElementCard(preset);
-            }
-
-            GUILayout.Space(10f);
-            DrawTacticalHudAdvancedSection(preset);
-            GUILayout.Space(12f);
-        }
-
-        private static void DrawTacticalHudOverviewCard(CompactHudPreset preset)
-        {
-            GUILayout.BeginVertical(_cardStyle);
-            try
-            {
-                GUILayout.Space(8f);
-                GUILayout.Label(LocalizationManager.GetUiText("tactical_inspector.preset", "PRESET"), _sectionCaptionStyle);
-                GUILayout.Space(5f);
-                DrawTacticalHudPresetSelector(preset);
-
-                GUILayout.Space(12f);
-                DrawInspectorUiControlRow("enabled", "Enabled", Plugin.PlayerStatusHudEnabled, "Show the selected Tactical HUD preset in raid.");
-                DrawInspectorUiControlRow("hud_scale", "HUD Scale", Plugin.PlayerStatusHudScale, "Overall size multiplier for the selected preset.");
-                DrawInspectorUiControlRow("hud_opacity", "HUD Opacity", Plugin.PlayerStatusHudOpacity, "Overall opacity before global HUD opacity.");
-                DrawInspectorUiControlRow("separate_elements", "Separate Elements", Plugin.StatusIndependentElementLayout, "Move and resize individual HUD elements independently in HUD Edit Mode.");
-            }
-            finally
-            {
-                GUILayout.EndVertical();
-            }
-        }
-
-        private static void DrawTacticalHudPreviewCard(CompactHudPreset preset)
-        {
-            GUILayout.BeginVertical(_cardStyle);
-            try
-            {
-                GUILayout.Space(8f);
-                GUILayout.BeginHorizontal();
-                try
-                {
-                    GUILayout.Label(LocalizationManager.GetUiText("tactical_inspector.live_preview", "LIVE PREVIEW"), _sectionCaptionStyle, GUILayout.ExpandWidth(true));
-                    GUILayout.Label(LocalizationManager.GetUiText("whats_new.beta", "BETA"), _advancedBadgeStyle, GUILayout.Width(50f), GUILayout.Height(22f));
-                    GUILayout.Space(8f);
-                    GUILayout.Label(FormatEnumDisplayValue(preset).ToUpperInvariant(), _smallStyle, GUILayout.Width(150f));
-                }
-                finally
-                {
-                    GUILayout.EndHorizontal();
-                }
-
-                GUILayout.Space(6f);
-                DrawTacticalHudPreview(preset);
-                GUILayout.Space(8f);
-
-                if (!string.IsNullOrEmpty(_tacticalHudSelectedElement))
-                {
-                    var accent = GetInterfaceAccentColor();
-                    var selectedRect = GUILayoutUtility.GetRect(1f, 24f, GUILayout.ExpandWidth(true), GUILayout.Height(24f));
-                    if (Event.current == null || Event.current.type == EventType.Repaint)
-                    {
-                        DrawRoundedPanelApprox(
-                            selectedRect,
-                            new Color(accent.r, accent.g, accent.b, 0.07f),
-                            new Color(accent.r, accent.g, accent.b, 0.22f),
-                            SettingsUiTheme.Metrics.RadiusSmall);
-                    }
-                    GUI.Label(
-                        new Rect(selectedRect.x + 9f, selectedRect.y, selectedRect.width - 18f, selectedRect.height),
-                        LocalizationManager.GetUiText("tactical_inspector.selected", "SELECTED") + "  ·  " + GetTacticalHudElementDisplayName(_tacticalHudSelectedElement),
-                        _smallStyle);
-                    GUILayout.Space(6f);
-                }
-
-                GUILayout.Label(LocalizationManager.GetUiText("tactical_inspector.preview_hint", "Click a preview item or an element button to edit it."), _descriptionStyle);
-                GUILayout.Space(8f);
-                DrawTacticalHudElementButtons();
-            }
-            finally
-            {
-                GUILayout.EndVertical();
-            }
-        }
-
         private static void DrawTacticalHudSelectedElementCard(CompactHudPreset preset)
         {
             if (!TryGetSelectedTacticalHudElement(out var selected))
@@ -257,9 +118,7 @@ namespace Dizzlow.ImpactCue
             try
             {
                 GUILayout.Space(8f);
-                GUILayout.Label(LocalizationManager.GetUiText("tactical_inspector.selected_element", "SELECTED ELEMENT"), _sectionCaptionStyle);
-                GUILayout.Space(2f);
-                GUILayout.Label(GetTacticalHudElementDisplayName(selected.Name), _titleStyle);
+                GUILayout.Label(GetTacticalHudElementDisplayName(selected.Name), _hudHeadingStyle);
                 GUILayout.Space(8f);
 
                 DrawInspectorUiControlRow("visible", "Visible", selected.Visible, "Visibility control used by this element.");
@@ -298,83 +157,6 @@ namespace Dizzlow.ImpactCue
             {
                 GUILayout.EndVertical();
             }
-        }
-
-        private static void DrawTacticalHudAdvancedSection(CompactHudPreset preset)
-        {
-            if (DrawActionButton(
-                LocalizationManager.GetUiText("tactical_inspector.advanced", "ADVANCED") + (_tacticalHudAdvancedOpen ? "  ▲" : "  ▼"),
-                ActionButtonKind.Standard,
-                34f,
-                "tactical-hud-advanced"))
-            {
-                _tacticalHudAdvancedOpen = !_tacticalHudAdvancedOpen;
-            }
-
-            if (!_tacticalHudAdvancedOpen)
-                return;
-
-            GUILayout.Space(8f);
-            GUILayout.BeginVertical(_cardStyle);
-            try
-            {
-                GUILayout.Space(8f);
-                GUILayout.Label(LocalizationManager.GetUiText("tactical_inspector.advanced", "ADVANCED"), _sectionCaptionStyle);
-                GUILayout.Space(6f);
-                DrawTacticalHudAdvancedSettings(preset);
-            }
-            finally
-            {
-                GUILayout.EndVertical();
-            }
-        }
-
-        private static void DrawTacticalHudPresetSelector(CompactHudPreset current)
-        {
-            var currentLabel = FormatEnumDisplayValue(current);
-            var selectorLabel = currentLabel + (_tacticalHudPresetListOpen ? "   ▲" : "   ▼");
-            if (DrawActionButton(selectorLabel, ActionButtonKind.Primary, 38f, "tactical-hud-preset-selector"))
-                _tacticalHudPresetListOpen = !_tacticalHudPresetListOpen;
-
-            if (!_tacticalHudPresetListOpen)
-                return;
-
-            GUILayout.Space(5f);
-            GUILayout.BeginVertical(_cardStyle);
-            try
-            {
-                GUILayout.Space(5f);
-                DrawTacticalHudPresetOption(FormatEnumDisplayValue(CompactHudPreset.Default), CompactHudPreset.Default, current);
-                GUILayout.Space(4f);
-                DrawTacticalHudPresetOption(FormatEnumDisplayValue(CompactHudPreset.TacticalGlass), CompactHudPreset.TacticalGlass, current);
-                GUILayout.Space(4f);
-                DrawTacticalHudPresetOption(FormatEnumDisplayValue(CompactHudPreset.CombatStrip), CompactHudPreset.CombatStrip, current);
-                GUILayout.Space(5f);
-            }
-            finally
-            {
-                GUILayout.EndVertical();
-            }
-        }
-
-        private static void DrawTacticalHudPresetOption(string label, CompactHudPreset value, CompactHudPreset current)
-        {
-            var selected = value == current;
-            var buttonLabel = selected
-                ? label + "   " + LocalizationManager.GetUiText("tactical_inspector.selected", "SELECTED")
-                : label;
-            var kind = selected ? ActionButtonKind.Primary : ActionButtonKind.Standard;
-            if (!DrawActionButton(buttonLabel, kind, 34f, "tactical-hud-preset-option:" + value))
-                return;
-
-            _tacticalHudPresetListOpen = false;
-            if (Plugin.PlayerStatusHudPreset == null || Plugin.PlayerStatusHudPreset.Value == value)
-                return;
-
-            Plugin.PlayerStatusHudPreset.Value = value;
-            _tacticalHudLastPreset = value;
-            _tacticalHudSelectedElement = string.Empty;
-            _tacticalHudAdvancedOpen = false;
         }
 
         private static void BuildTacticalHudElementBuffer(CompactHudPreset preset)
@@ -417,7 +199,7 @@ namespace Dizzlow.ImpactCue
             }
 
             AddTacticalHudElement("Health Bar", Plugin.StatusShowHealthBar, Plugin.StatusHealthBarX, Plugin.StatusHealthBarY, Plugin.StatusHealthBarScale, Plugin.DefaultHealthBarOpacity);
-            AddTacticalHudElement("Health Value", Plugin.StatusShowHealth, Plugin.StatusHealthValueX, Plugin.StatusHealthValueY, Plugin.StatusHealthValueScale, Plugin.DefaultHealthValueOpacity);
+            AddTacticalHudElement("Health Value", Plugin.StatusShowHealthValue, Plugin.StatusHealthValueX, Plugin.StatusHealthValueY, Plugin.StatusHealthValueScale, Plugin.DefaultHealthValueOpacity);
             AddTacticalHudElement("Energy", Plugin.StatusShowEnergy, Plugin.StatusEnergyX, Plugin.StatusEnergyY, Plugin.StatusEnergyScale, Plugin.DefaultEnergyOpacity);
             AddTacticalHudElement("Hydration", Plugin.StatusShowHydration, Plugin.StatusHydrationX, Plugin.StatusHydrationY, Plugin.StatusHydrationScale, Plugin.DefaultHydrationOpacity);
             AddTacticalHudElement("Weight", Plugin.StatusShowWeight, Plugin.StatusWeightX, Plugin.StatusWeightY, Plugin.StatusWeightScale, Plugin.DefaultWeightOpacity);
@@ -475,72 +257,28 @@ namespace Dizzlow.ImpactCue
             return false;
         }
 
-        private static void DrawTacticalHudElementButtons()
+        private static void DrawPresetSample(Rect viewport, CompactHudPreset preset, bool option)
         {
-            const int columns = 4;
-            var index = 0;
-            while (index < TacticalHudElementBuffer.Count)
-            {
-                GUILayout.BeginHorizontal();
-                try
-                {
-                    for (var column = 0; column < columns; column++)
-                    {
-                        if (index >= TacticalHudElementBuffer.Count)
-                        {
-                            GUILayout.FlexibleSpace();
-                            continue;
-                        }
-
-                        var item = TacticalHudElementBuffer[index++];
-                        var selected = string.Equals(item.Name, _tacticalHudSelectedElement, StringComparison.Ordinal);
-                        var style = selected ? _selectedValueButtonStyle : _buttonStyle;
-                        var visible = GetBoolValue(item.Visible, true);
-                        var displayName = GetTacticalHudElementDisplayName(item.Name);
-                        var label = visible
-                            ? displayName
-                            : displayName + "  " + LocalizationManager.GetUiText("settings.value.off", "OFF");
-                        if (GUILayout.Button(label, style, GUILayout.ExpandWidth(true), GUILayout.Height(30f)))
-                            _tacticalHudSelectedElement = item.Name;
-                    }
-                }
-                finally
-                {
-                    GUILayout.EndHorizontal();
-                }
-                GUILayout.Space(5f);
-            }
-        }
-
-        private static void DrawTacticalHudPreview(CompactHudPreset preset)
-        {
-            const float previewHeight = 260f;
-            var rect = GUILayoutUtility.GetRect(320f, previewHeight, GUILayout.ExpandWidth(true), GUILayout.Height(previewHeight));
-            if (Event.current == null || Event.current.type == EventType.Repaint)
-            {
-                DrawRoundedPanelApprox(
-                    rect,
-                    new Color(0.025f, 0.030f, 0.037f, 0.98f),
-                    new Color(1f, 1f, 1f, 0.07f),
-                    SettingsUiTheme.Metrics.RadiusCard);
-
-                DrawSolidRect(new Rect(rect.x + 14f, rect.y + 30f, rect.width - 28f, 1f), new Color(1f, 1f, 1f, 0.045f));
-            }
-
-            var content = new Rect(rect.x + 16f, rect.y + 39f, rect.width - 32f, rect.height - 51f);
-            GUI.BeginGroup(content);
+            if (Event.current.type != EventType.Repaint || viewport.width < 1f || viewport.height < 1f) return;
+            GUI.BeginGroup(viewport);
             try
             {
-                var viewport = new Rect(0f, 0f, content.width, content.height);
-                if (preset == CompactHudPreset.CombatStrip)
-                    DrawCombatStripSettingsPreview(viewport);
-                else if (preset == CompactHudPreset.TacticalGlass)
-                    DrawTacticalGlassSettingsPreview(viewport);
-                else
-                    DrawDefaultHudSettingsPreview(viewport);
+                _drawingPresetOption = option;
+                _previewAmmo = ClassicMenuValues.Example(option, _sampleLowAmmo,
+                    Plugin.WeaponShowChamberAmmo?.Value == true,
+                    Plugin.WeaponUseLeadingZeros?.Value == true,
+                    Plugin.AmmoCounterMode?.Value == "Carried Ammo");
+                var area = new Rect(0f, 0f, viewport.width, viewport.height);
+                switch (preset)
+                {
+                    case CompactHudPreset.TacticalGlass: DrawTacticalGlassSettingsPreview(area); break;
+                    case CompactHudPreset.CombatStrip: DrawCombatStripSettingsPreview(area); break;
+                    default: DrawDefaultHudSettingsPreview(area); break;
+                }
             }
             finally
             {
+                _drawingPresetOption = false;
                 GUI.EndGroup();
             }
         }
@@ -556,7 +294,15 @@ namespace Dizzlow.ImpactCue
 
             var availableWidth = Mathf.Max(1f, viewport.width - paddingX * 2f);
             var availableHeight = Mathf.Max(1f, viewport.height - paddingY * 2f);
+            if (!_drawingPresetOption && !_tacticalActualLayout && Plugin.StatusShowHoldBreath?.Value == true)
+                referenceHeight += 36;
             var scale = Mathf.Min(availableWidth / referenceWidth, availableHeight / referenceHeight);
+            if (!_drawingPresetOption && !_tacticalActualLayout)
+            {
+                float ratio = GetTacticalHudPreviewOverallScaleRatio();
+                float fit = ratio <= 1f ? .87f * ratio : Mathf.Lerp(.87f, 1f, (ratio - 1f) / 1.73f);
+                scale *= fit;
+            }
             scale = Mathf.Clamp(scale, 0.1f, Mathf.Max(0.1f, maxScale));
 
             var width = referenceWidth * scale;
@@ -590,11 +336,12 @@ namespace Dizzlow.ImpactCue
 
         private static float GetTacticalHudPreviewOverallOpacity()
         {
-            return Mathf.Clamp01(GetRawFloatValue(Plugin.PlayerStatusHudOpacity, 1f));
+            return _drawingPresetOption ? 1f : Mathf.Clamp01(GetRawFloatValue(Plugin.PlayerStatusHudOpacity, 1f));
         }
 
         private static float GetTacticalHudPreviewElementOpacity(TacticalHudElementBinding binding)
         {
+            if (_drawingPresetOption) return 1f;
             return GetTacticalHudPreviewOverallOpacity() * Mathf.Clamp01(GetRawFloatValue(binding.Opacity, 1f));
         }
 
@@ -616,6 +363,19 @@ namespace Dizzlow.ImpactCue
             float baseHeight,
             bool forceNormalizedPosition = false)
         {
+            if (!_tacticalActualLayout)
+            {
+                if (forceNormalizedPosition && binding.Name == "Breath Bar")
+                {
+                    baseX = Mathf.Max(0, (canvas.Rect.width / canvas.Scale - baseWidth) / 2);
+                    baseY = canvas.Rect.height / canvas.Scale - 30;
+                }
+                return new TacticalHudPreviewElementLayout
+                {
+                    Scale = canvas.Scale,
+                    Rect = canvas.Map(baseX, baseY, baseWidth, baseHeight)
+                };
+            }
             var overallScaleRatio = GetTacticalHudPreviewOverallScaleRatio();
             var useIndependent = forceNormalizedPosition || UseIndependentTacticalHudPreviewLayout(preset);
             var localScaleRatio = useIndependent ? GetTacticalHudPreviewScaleRatio(binding) : 1f;
@@ -669,9 +429,9 @@ namespace Dizzlow.ImpactCue
         private static GUIStyle GetTacticalHudPreviewTextStyle(int fontSize, TextAnchor alignment, Color color)
         {
             if (_tacticalHudPreviewTextStyle == null)
-                _tacticalHudPreviewTextStyle = new GUIStyle(_smallStyle);
+                _tacticalHudPreviewTextStyle = new GUIStyle(_smallStyle) { padding = new RectOffset(), margin = new RectOffset() };
 
-            _tacticalHudPreviewTextStyle.fontSize = Mathf.Max(7, fontSize);
+            _tacticalHudPreviewTextStyle.fontSize = Mathf.Max(_drawingPresetOption ? 8 : 9, fontSize);
             _tacticalHudPreviewTextStyle.alignment = alignment;
             _tacticalHudPreviewTextStyle.normal.textColor = color;
             _tacticalHudPreviewTextStyle.clipping = TextClipping.Clip;
@@ -683,7 +443,7 @@ namespace Dizzlow.ImpactCue
         {
             const float referenceWidth = 368f;
             const float referenceHeight = 92f;
-            var canvas = CreateTacticalHudPreviewCanvas(rect, referenceWidth, referenceHeight, 2f);
+            var canvas = CreateTacticalHudPreviewCanvas(rect, referenceWidth, referenceHeight, 3.5f);
             var preset = CompactHudPreset.Default;
 
             var weapon = FindBinding("Weapon Name");
@@ -696,11 +456,7 @@ namespace Dizzlow.ImpactCue
             {
                 var alpha = GetTacticalHudPreviewElementOpacity(weight);
                 var icon = weightLayout.Map(10f, 2f, 30f, 30f);
-                DrawRoundedPanelApprox(
-                    icon,
-                    new Color(1f, 1f, 1f, 0.035f * alpha),
-                    new Color(0.86f, 0.89f, 0.94f, 0.48f * alpha),
-                    Mathf.Max(3f, 4f * weightLayout.Scale));
+                ImpactGui.DrawWeightFillIcon(icon, 36.7f, alpha);
                 DrawDefaultPreviewRawLabel(
                     weightLayout.Map(-2f, 34f, 54f, 17f),
                     "36.7 kg",
@@ -708,7 +464,6 @@ namespace Dizzlow.ImpactCue
                     TextAnchor.MiddleCenter,
                     new Color(0.90f, 0.92f, 0.96f, 0.88f * alpha));
             }
-            DrawPreviewHitBinding(weight, weightLayout.Rect);
 
             var healthBar = FindBinding("Health Bar");
             var healthLayout = CreateTacticalHudPreviewElementLayout(canvas, rect, healthBar, preset, 56f, 19f, 244f, 16f);
@@ -731,7 +486,6 @@ namespace Dizzlow.ImpactCue
                         new Color(0f, 0f, 0f, 0.38f * alpha));
                 }
             }
-            DrawPreviewHitBinding(healthBar, healthLayout.Rect);
 
             var energy = FindBinding("Energy");
             DrawDefaultPreviewText(
@@ -740,7 +494,7 @@ namespace Dizzlow.ImpactCue
                 "ENERGY 86", 8, TextAnchor.MiddleLeft,
                 86f <= (Plugin.StatusEnergyWarningValue != null ? Plugin.StatusEnergyWarningValue.Value : 20f)
                     ? (Plugin.StatusEnergyWarningColor != null ? Plugin.StatusEnergyWarningColor.Value : Color.white)
-                    : (Plugin.StatusEnergyColor != null ? Plugin.StatusEnergyColor.Value : new Color(1f, 0.76f, 0.18f, 1f)));
+                    : (Plugin.StatusEnergyColor != null ? Plugin.StatusEnergyColor.Value : new Color(.36f, .88f, .73f, 1f)));
 
             var hydration = FindBinding("Hydration");
             DrawDefaultPreviewText(
@@ -755,7 +509,7 @@ namespace Dizzlow.ImpactCue
             DrawDefaultPreviewText(
                 healthValue,
                 CreateTacticalHudPreviewElementLayout(canvas, rect, healthValue, preset, 205f, 36f, 92f, 18f),
-                "HP 379 / 440", 8, TextAnchor.MiddleLeft,
+                _drawingPresetOption || Plugin.StatusShowMaxHealth?.Value != false ? "HP 379 / 440" : "HP 379", 8, TextAnchor.MiddleLeft,
                 new Color(0.94f, 0.96f, 0.98f, 1f));
 
             var ammoCount = FindBinding("Ammo Count");
@@ -763,20 +517,14 @@ namespace Dizzlow.ImpactCue
             if (GetBoolValue(ammoCount.Visible, true) && (Event.current == null || Event.current.type == EventType.Repaint))
             {
                 var alpha = GetTacticalHudPreviewElementOpacity(ammoCount);
-                var bullet = ammoLayout.Map(3f, 3f, 10f, 14f);
-                DrawRoundedPanelApprox(
-                    bullet,
-                    new Color(0.93f, 0.95f, 0.98f, 0.10f * alpha),
-                    new Color(0.93f, 0.95f, 0.98f, 0.72f * alpha),
-                    Mathf.Max(2f, 3f * ammoLayout.Scale));
+                ImpactGui.DrawAmmoIcon(ammoLayout.Map(0f, 0f, 17f, 17f), new Color(1, 1, 1, alpha));
                 DrawDefaultPreviewRawLabel(
                     ammoLayout.Map(22f, 0f, 66f, 18f),
-                    "27 / 30",
+                    _drawingPresetOption || Plugin.WeaponShowMagazineCapacity?.Value != false ? _previewAmmo.Compact : _previewAmmo.Count,
                     Mathf.RoundToInt(10f * ammoLayout.Scale),
                     TextAnchor.MiddleLeft,
                     GetTacticalHudAmmoPreviewColor(new Color(0.94f, 0.96f, 0.98f, alpha)));
             }
-            DrawPreviewHitBinding(ammoCount, ammoLayout.Rect);
 
             var fireMode = FindBinding("Fire Mode");
             var fireLayout = CreateTacticalHudPreviewElementLayout(canvas, rect, fireMode, preset, 148f, 61f, 26f, 16f);
@@ -797,7 +545,6 @@ namespace Dizzlow.ImpactCue
                         bulletW * 0.5f);
                 }
             }
-            DrawPreviewHitBinding(fireMode, fireLayout.Rect);
 
             var ammoType = FindBinding("Ammo Type");
             DrawDefaultPreviewText(
@@ -818,15 +565,9 @@ namespace Dizzlow.ImpactCue
                     new Color(1f, 1f, 1f, 0.08f * alpha),
                     Mathf.Max(2f, 2f * grenadeLayout.Scale));
 
-                var iconBody = grenadeLayout.Map(5f, 6f, 14f, 17f);
-                DrawRoundedPanelApprox(
-                    iconBody,
-                    new Color(0.90f, 0.93f, 0.97f, 0.08f * alpha),
-                    new Color(0.92f, 0.95f, 0.98f, 0.65f * alpha),
-                    Mathf.Max(2f, 3f * grenadeLayout.Scale));
-
+                ImpactGui.DrawGrenadeIcon(grenadeLayout.Map(4f, 10f, 17f, 17f), new Color(1, 1, 1, alpha), GrenadeHudIconKind.Frag);
                 DrawDefaultPreviewRawLabel(
-                    grenadeLayout.Map(0f, 4f, 50f, 33f),
+                    grenadeLayout.Map(22f, 3f, 26f, 33f),
                     "4",
                     Mathf.RoundToInt(21f * grenadeLayout.Scale),
                     TextAnchor.MiddleCenter,
@@ -841,7 +582,6 @@ namespace Dizzlow.ImpactCue
                     TextAnchor.MiddleCenter,
                     new Color(0.74f, 0.77f, 0.82f, 0.92f * alpha));
             }
-            DrawPreviewHitBinding(grenade, grenadeLayout.Rect);
 
             DrawTacticalHudBreathPreview(rect, canvas, preset);
         }
@@ -864,7 +604,6 @@ namespace Dizzlow.ImpactCue
                 DrawDefaultPreviewRawLabel(layout.Rect, text, Mathf.RoundToInt(fontSize * layout.Scale), alignment, color);
             }
 
-            DrawPreviewHitBinding(binding, layout.Rect);
         }
 
         private static void DrawDefaultPreviewRawLabel(
@@ -887,13 +626,13 @@ namespace Dizzlow.ImpactCue
         {
             const float referenceWidth = 216f;
             const float referenceHeight = 58f;
-            var canvas = CreateTacticalHudPreviewCanvas(rect, referenceWidth, referenceHeight, 2f);
+            var canvas = CreateTacticalHudPreviewCanvas(rect, referenceWidth, referenceHeight, 3.5f);
             var preset = CompactHudPreset.TacticalGlass;
-            var independent = Plugin.StatusIndependentElementLayout != null && Plugin.StatusIndependentElementLayout.Value;
+            var independent = _tacticalActualLayout && Plugin.StatusIndependentElementLayout != null && Plugin.StatusIndependentElementLayout.Value;
             var hudOpacity = GetTacticalHudPreviewOverallOpacity();
 
-            var backgroundVisible = Plugin.TacticalGlassBackgroundVisible == null || Plugin.TacticalGlassBackgroundVisible.Value;
-            var backgroundOpacity = Mathf.Clamp01(GetRawFloatValue(Plugin.TacticalGlassBackgroundOpacity, 1f)) * hudOpacity;
+            var backgroundVisible = _drawingPresetOption || Plugin.TacticalGlassBackgroundVisible == null || Plugin.TacticalGlassBackgroundVisible.Value;
+            var backgroundOpacity = _drawingPresetOption ? 1f : Mathf.Clamp01(GetRawFloatValue(Plugin.TacticalGlassBackgroundOpacity, 1f)) * hudOpacity;
             var panelLayout = CreateTacticalHudPreviewElementLayout(canvas, rect, default(TacticalHudElementBinding), preset, 0f, 0f, 216f, 58f);
             if (!independent && backgroundVisible && (Event.current == null || Event.current.type == EventType.Repaint))
             {
@@ -908,12 +647,12 @@ namespace Dizzlow.ImpactCue
             {
                 DrawDefaultPreviewRawLabel(
                     ammoLayout.Map(2f, 1f, 55f, 27f),
-                    "27",
-                    Mathf.RoundToInt(27f * ammoLayout.Scale),
+                    _previewAmmo.Count,
+                    Mathf.RoundToInt((_previewAmmo.Count.Length > 2 ? 23f : 27f) * ammoLayout.Scale),
                     TextAnchor.MiddleLeft,
                     GetTacticalHudAmmoPreviewColor(new Color(1f, 1f, 1f, ammoOpacity)));
 
-                var showCapacity = Plugin.TacticalGlassShowMagazineCapacity == null || Plugin.TacticalGlassShowMagazineCapacity.Value;
+                var showCapacity = _drawingPresetOption || Plugin.TacticalGlassShowMagazineCapacity == null || Plugin.TacticalGlassShowMagazineCapacity.Value;
                 if (showCapacity)
                 {
                     DrawDefaultPreviewRawLabel(
@@ -924,7 +663,7 @@ namespace Dizzlow.ImpactCue
                         new Color(0.72f, 0.74f, 0.77f, 0.86f * ammoOpacity));
                     DrawDefaultPreviewRawLabel(
                         ammoLayout.Map(70f, 5f, 54f, 18f),
-                        "30",
+                        _previewAmmo.Reserve,
                         Mathf.RoundToInt(14f * ammoLayout.Scale),
                         TextAnchor.MiddleLeft,
                         new Color(0.90f, 0.91f, 0.92f, 0.92f * ammoOpacity));
@@ -995,10 +734,6 @@ namespace Dizzlow.ImpactCue
                     new Color(0.72f, 0.74f, 0.77f, 0.86f * alpha));
             }
 
-            DrawPreviewHitBinding(ammo, ammoLayout.Rect);
-            DrawPreviewHitBinding(ammoType, ammoTypeLayout.Rect);
-            DrawPreviewHitBinding(fireMode, fireLayout.Rect);
-            DrawPreviewHitBinding(grenade, grenadeLayout.Rect);
             DrawTacticalHudBreathPreview(rect, canvas, preset);
         }
 
@@ -1008,7 +743,7 @@ namespace Dizzlow.ImpactCue
 
             const float referenceWidth = 360f;
             const float referenceHeight = 94f;
-            var canvas = CreateTacticalHudPreviewCanvas(rect, referenceWidth, referenceHeight, 2f);
+            var canvas = CreateTacticalHudPreviewCanvas(rect, referenceWidth, referenceHeight, 3.5f);
             var preset = CompactHudPreset.CombatStrip;
 
             var fade = FindBinding("Fade Background");
@@ -1027,7 +762,6 @@ namespace Dizzlow.ImpactCue
             var weaponIcon = FindBinding("Weapon Icon");
             var weaponLayout = CreateTacticalHudPreviewElementLayout(canvas, rect, weaponIcon, preset, 12f, 9f, 120f, 49f);
             DrawCombatStripPreviewWeapon(weaponIcon, weaponLayout);
-            DrawPreviewHitBinding(weaponIcon, weaponLayout.Rect);
 
             DrawCombatStripPreviewText(
                 FindBinding("Weapon Name"),
@@ -1042,22 +776,20 @@ namespace Dizzlow.ImpactCue
             DrawCombatStripPreviewText(
                 FindBinding("Ammo Count"),
                 CreateTacticalHudPreviewElementLayout(canvas, rect, FindBinding("Ammo Count"), preset, 194f, 34f, 49f, 34f),
-                "27", 29, TextAnchor.MiddleRight, 1f);
+                _previewAmmo.Count, _previewAmmo.Count.Length > 2 ? 24 : 29, TextAnchor.MiddleRight, 1f);
 
             DrawCombatStripPreviewText(
                 FindBinding("Magazine Capacity"),
                 CreateTacticalHudPreviewElementLayout(canvas, rect, FindBinding("Magazine Capacity"), preset, 244f, 42f, 48f, 25f),
-                "/ 30", 16, TextAnchor.MiddleRight, 1f);
+                _previewAmmo.Suffix, _previewAmmo.Reserve.Length > 2 ? 14 : 16, TextAnchor.MiddleRight, 1f);
 
             var fireMode = FindBinding("Fire Mode");
             var fireLayout = CreateTacticalHudPreviewElementLayout(canvas, rect, fireMode, preset, 216f, 78f, 76f, 16f);
-            DrawCombatStripPreviewText(fireMode, fireLayout, "AUTO", 9, TextAnchor.MiddleCenter, 1f, false);
-            DrawPreviewHitBinding(fireMode, fireLayout.Rect);
+            DrawCombatStripPreviewText(fireMode, fireLayout, "AUTO", 9, TextAnchor.MiddleCenter, 1f);
 
             var grenadeIcon = FindBinding("Grenade Icon");
             var grenadeIconLayout = CreateTacticalHudPreviewElementLayout(canvas, rect, grenadeIcon, preset, 309f, 32f, 24f, 32f);
             DrawCombatStripPreviewGrenade(grenadeIcon, grenadeIconLayout);
-            DrawPreviewHitBinding(grenadeIcon, grenadeIconLayout.Rect);
 
             DrawCombatStripPreviewText(
                 FindBinding("Grenade Count"),
@@ -1076,9 +808,6 @@ namespace Dizzlow.ImpactCue
             if (lineVisible && (Event.current == null || Event.current.type == EventType.Repaint))
                 DrawSolidRect(lineLayout.Rect, new Color(accent.r, accent.g, accent.b, 0.92f * lineOpacity));
 
-            var lineHitRect = new Rect(lineLayout.Rect.x, lineLayout.Rect.y - 5f, lineLayout.Rect.width, Mathf.Max(12f, lineLayout.Rect.height + 10f));
-            DrawPreviewHitBinding(line, lineHitRect);
-            DrawPreviewHitBinding(fade, fadeLayout.Rect);
             DrawTacticalHudBreathPreview(rect, canvas, preset);
         }
 
@@ -1145,8 +874,7 @@ namespace Dizzlow.ImpactCue
             string text,
             int fontSize,
             TextAnchor alignment,
-            float alphaMultiplier,
-            bool drawHitBinding = true)
+            float alphaMultiplier)
         {
             if (string.IsNullOrEmpty(binding.Name))
                 return;
@@ -1166,8 +894,6 @@ namespace Dizzlow.ImpactCue
                         : null);
             }
 
-            if (drawHitBinding)
-                DrawPreviewHitBinding(binding, layout.Rect);
         }
 
         private static void DrawCombatStripPreviewLabel(Rect rect, string text, int fontSize, TextAnchor alignment, float alpha, Color? colorOverride = null)
@@ -1186,6 +912,7 @@ namespace Dizzlow.ImpactCue
 
         private static void DrawTacticalHudBreathPreview(Rect viewport, TacticalHudPreviewCanvas canvas, CompactHudPreset preset)
         {
+            if (_drawingPresetOption) return;
             var breath = FindBinding("Breath Bar");
             if (string.IsNullOrEmpty(breath.Name))
                 return;
@@ -1216,7 +943,6 @@ namespace Dizzlow.ImpactCue
                 if (singleIcon)
                 {
                     ImpactGui.DrawBreathFillIcon(layout.Rect, 0.72f, alpha, color);
-                    DrawPreviewHitBinding(breath, layout.Rect);
                     return;
                 }
 
@@ -1258,50 +984,17 @@ namespace Dizzlow.ImpactCue
                         new Color(color.r, color.g, color.b, alpha));
             }
 
-            DrawPreviewHitBinding(breath, layout.Rect);
         }
 
         private static Color GetTacticalHudAmmoPreviewColor(Color normalColor)
         {
-            if (Plugin.StatusLowAmmoWarningEnabled == null || !Plugin.StatusLowAmmoWarningEnabled.Value ||
-                !LowAmmoWarningPolicy.IsBelowThreshold(27, 30,
+            if (_drawingPresetOption || Plugin.StatusLowAmmoWarningEnabled == null || !Plugin.StatusLowAmmoWarningEnabled.Value ||
+                !LowAmmoWarningPolicy.IsBelowThreshold(_previewAmmo.InMagazine, 30,
                     Plugin.StatusLowAmmoWarningThresholdPercent != null ? Plugin.StatusLowAmmoWarningThresholdPercent.Value : 25f))
                 return normalColor;
             var color = Plugin.StatusLowAmmoWarningColor != null ? Plugin.StatusLowAmmoWarningColor.Value : new Color(1f, .22f, .18f, 1f);
             color.a *= normalColor.a;
             return color;
-        }
-
-        private static void DrawPreviewHitBinding(TacticalHudElementBinding binding, Rect rect)
-        {
-            if (string.IsNullOrEmpty(binding.Name))
-                return;
-
-            var visible = GetBoolValue(binding.Visible, true);
-            if (!visible)
-                return;
-
-            var currentEvent = Event.current;
-            var hovered = currentEvent != null && rect.Contains(currentEvent.mousePosition);
-            var selected = string.Equals(binding.Name, _tacticalHudSelectedElement, StringComparison.Ordinal);
-
-            if (currentEvent == null || currentEvent.type == EventType.Repaint)
-            {
-                if (selected || hovered)
-                {
-                    var accent = GetInterfaceAccentColor();
-                    var border = selected
-                        ? new Color(accent.r, accent.g, accent.b, 0.88f)
-                        : new Color(1f, 1f, 1f, 0.18f);
-                    var fill = selected
-                        ? new Color(accent.r, accent.g, accent.b, 0.085f)
-                        : new Color(1f, 1f, 1f, 0.018f);
-                    DrawRoundedPanelApprox(rect, fill, border, 4f);
-                }
-            }
-
-            if (GUI.Button(rect, GUIContent.none, GUIStyle.none))
-                _tacticalHudSelectedElement = binding.Name;
         }
 
         private static float GetRawFloatValue(ConfigEntryBase entry, float fallback)
@@ -1316,6 +1009,7 @@ namespace Dizzlow.ImpactCue
 
         private static TacticalHudElementBinding FindBinding(string name)
         {
+            if (_drawingPresetOption) return new TacticalHudElementBinding { Name = name };
             if (!string.IsNullOrEmpty(name) &&
                 TacticalHudElementMap.TryGetValue(name, out var binding))
                 return binding;
@@ -1385,8 +1079,7 @@ namespace Dizzlow.ImpactCue
                 try
                 {
                     GUILayout.Label(label ?? string.Empty, _settingNameStyle);
-                    if (!string.IsNullOrWhiteSpace(description))
-                        GUILayout.Label(description, _descriptionStyle, GUILayout.ExpandWidth(true));
+                    SettingHint(description);
                     GUILayout.Space(5f);
                     DrawValueControl(entry);
                 }
@@ -1404,8 +1097,7 @@ namespace Dizzlow.ImpactCue
                     try
                     {
                         GUILayout.Label(label ?? string.Empty, _settingNameStyle);
-                        if (!string.IsNullOrWhiteSpace(description))
-                            GUILayout.Label(description, _descriptionStyle, GUILayout.ExpandWidth(true));
+                        SettingHint(description);
                     }
                     finally
                     {
@@ -1429,9 +1121,7 @@ namespace Dizzlow.ImpactCue
                 }
             }
 
-            GUILayout.Space(6f);
-            DrawRowSeparator();
-            GUILayout.Space(6f);
+            GUILayout.Space(12f);
         }
 
         private static string GetPositionHelpText(CompactHudPreset preset, bool xAxis)
@@ -1448,46 +1138,60 @@ namespace Dizzlow.ImpactCue
 
         private static void DrawTacticalHudAdvancedSettings(CompactHudPreset preset)
         {
-            DrawLocalizedConfigInspectorControlRow(Plugin.AmmoCounterMode, "Ammo Counter Mode", "Choose magazine capacity (30/30) or same-caliber carried ammo (30/100), including spare magazines but excluding the equipped magazine.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.WeaponShowChamberAmmo, "Include Chambered Round", "Add a chambered round to the displayed current ammo value.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.WeaponUseLeadingZeros, "Ammo Leading Zeros", "Display ammo values such as 027 / 030.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.StatusLowAmmoWarningEnabled, "Low Ammo Warning", "Enable the low-ammo warning for this preset.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.StatusLowAmmoWarningThresholdPercent, "Low Ammo Threshold (%)", "Warn strictly below this magazine percentage.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.StatusLowAmmoWarningSoundEnabled, "Low Ammo Warning Sound", "Play the low-ammo warning sound on subsequent shots.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.StatusLowAmmoWarningVolume, "Low Ammo Warning Volume", "Low-ammo warning sound volume.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.StatusLowAmmoWarningColor, "Low Ammo Warning Color", "Ammo count warning color.");
-
+            if (_hudPage == HudPage.Ammo)
+            {
+                DrawLocalizedConfigInspectorControlRow(Plugin.AmmoCounterMode, "Ammo Counter Mode", "Choose magazine capacity (30/30) or same-caliber carried ammo (30/100), including spare magazines but excluding the equipped magazine.");
+                DrawLocalizedConfigInspectorControlRow(Plugin.WeaponShowChamberAmmo, "Include Chambered Round", "Add a chambered round to the displayed current ammo value.");
+                DrawLocalizedConfigInspectorControlRow(Plugin.WeaponUseLeadingZeros, "Ammo Leading Zeros", "Display ammo values such as 027 / 030.");
+                if (preset == CompactHudPreset.TacticalGlass)
+                    DrawLocalizedConfigInspectorControlRow(Plugin.TacticalGlassShowMagazineCapacity, "Show Magazine Capacity", "Show the maximum magazine capacity beside current ammo.");
+                else if (preset == CompactHudPreset.Default)
+                    DrawLocalizedConfigInspectorControlRow(Plugin.WeaponShowMagazineCapacity, "Show Magazine Capacity", "Show the maximum magazine capacity beside current ammo.");
+                return;
+            }
+            if (_hudPage == HudPage.Alerts)
+            {
+                DrawLocalizedConfigInspectorControlRow(Plugin.StatusLowAmmoWarningEnabled, "Low Ammo Warning", "Enable the low-ammo warning for this preset.");
+                DrawLocalizedConfigInspectorControlRow(Plugin.StatusLowAmmoWarningThresholdPercent, "Low Ammo Threshold (%)", "Warn strictly below this magazine percentage.");
+                DrawLocalizedConfigInspectorControlRow(Plugin.StatusLowAmmoWarningSoundEnabled, "Low Ammo Warning Sound", "Play the low-ammo warning sound on subsequent shots.");
+                DrawLocalizedConfigInspectorControlRow(Plugin.StatusLowAmmoWarningVolume, "Low Ammo Warning Volume", "Low-ammo warning sound volume.");
+                DrawLocalizedConfigInspectorControlRow(Plugin.StatusLowAmmoWarningColor, "Low Ammo Warning Color", "Ammo count warning color.");
+                if (preset != CompactHudPreset.Default) return;
+                DrawLocalizedConfigInspectorControlRow(Plugin.StatusHealthWarningPercent, "Low Health Threshold", "Health ratio where the warning color becomes active.");
+                DrawLocalizedConfigInspectorControlRow(Plugin.StatusHydrationWarningValue, "Low Hydration Threshold", "Hydration value where the warning color becomes active.");
+                DrawLocalizedConfigInspectorControlRow(Plugin.StatusEnergyWarningValue, "Low Energy Threshold", "Energy value where the warning color becomes active.");
+                DrawLocalizedConfigInspectorControlRow(Plugin.StatusHealthWarningColor, "Warning Color", "Color used for low health.");
+                DrawLocalizedConfigInspectorControlRow(Plugin.StatusHydrationWarningColor, "Low Hydration Color", "Independent low-hydration warning color.");
+                DrawLocalizedConfigInspectorControlRow(Plugin.StatusEnergyWarningColor, "Low Energy Color", "Independent low-energy warning color.");
+                return;
+            }
             if (preset == CompactHudPreset.TacticalGlass)
             {
-                DrawLocalizedConfigInspectorControlRow(Plugin.TacticalGlassShowMagazineCapacity, "Show Magazine Capacity", "Show the maximum magazine capacity beside current ammo.");
                 DrawLocalizedConfigInspectorControlRow(Plugin.TacticalGlassBackgroundVisible, "Background Visible", "Show the Tactical Glass surface and separator.");
                 DrawLocalizedConfigInspectorControlRow(Plugin.TacticalGlassBackgroundOpacity, "Background Opacity", "Opacity of the Tactical Glass background surface.");
                 return;
             }
-
             if (preset == CompactHudPreset.CombatStrip)
             {
                 DrawLocalizedConfigInspectorControlRow(Plugin.StripAccent, "Accent Color", "Color used by the Combat Strip accent line and fade background.");
                 return;
             }
 
+            DrawLocalizedConfigInspectorControlRow(Plugin.StatusHealthOnlyWhenReduced, "Only show reduced health", "Hide the health group while at full health.");
+            DrawLocalizedConfigInspectorControlRow(Plugin.StatusShowHealthIcon, "Health Icon", "Display the health icon.");
             DrawLocalizedConfigInspectorControlRow(Plugin.StatusShowMaxHealth, "Show Maximum Health", "Display health as current / maximum.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.WeaponShowMagazineCapacity, "Show Magazine Capacity", "Show the maximum magazine capacity beside current ammo.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.StatusHealthWarningPercent, "Low Health Threshold", "Health ratio where the warning color becomes active.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.StatusHydrationWarningValue, "Low Hydration Threshold", "Hydration value where the warning color becomes active.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.StatusEnergyWarningValue, "Low Energy Threshold", "Energy value where the warning color becomes active.");
             DrawLocalizedConfigInspectorControlRow(Plugin.StatusHealthColor, "Health Line Color", "Normal health line and value color.");
             DrawLocalizedConfigInspectorControlRow(Plugin.StatusHealthIconColor, "Health Icon Color", "Health icon color.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.StatusHealthWarningColor, "Warning Color", "Color used for low health.");
             DrawLocalizedConfigInspectorControlRow(Plugin.StatusHydrationColor, "Hydration Color", "Normal hydration color.");
             DrawLocalizedConfigInspectorControlRow(Plugin.StatusEnergyColor, "Energy Color", "Normal energy color.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.StatusHydrationWarningColor, "Low Hydration Color", "Independent low-hydration warning color.");
-            DrawLocalizedConfigInspectorControlRow(Plugin.StatusEnergyWarningColor, "Low Energy Color", "Independent low-energy warning color.");
         }
 
         private static bool GetBoolValue(ConfigEntryBase entry, bool fallback)
         {
-            return entry != null && entry.BoxedValue is bool ? (bool)entry.BoxedValue : fallback;
+            if (_drawingPresetOption) return true;
+            if ((ReferenceEquals(entry, Plugin.StatusShowHealthValue) || ReferenceEquals(entry, Plugin.StatusShowHealthBar))
+                && !Plugin.StatusShowHealth.Value) return false;
+            return entry?.BoxedValue is bool value ? value : fallback;
         }
 
         private static void ResetTacticalHudElement(TacticalHudElementBinding element)

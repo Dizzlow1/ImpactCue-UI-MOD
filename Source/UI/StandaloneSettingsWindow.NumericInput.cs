@@ -52,7 +52,8 @@ namespace Dizzlow.ImpactCue
             }
             if (e.type == EventType.Layout || e.type == EventType.Used) return;
 
-            if (!GUI.enabled || _whatsNewOpen || _interfacePreferencesOpen || HasOpenColorPicker ||
+            if (!GUI.enabled || Previewing || _profilesOpen || HasOpenColorPicker ||
+                (_interfacePreferencesOpen && (_fontPickerOpen || _preferencePage != PreferencePage.Display)) ||
                 HasOpenSettingContextMenu || HasOpenSelectionPopup || SearchSuggestionsVisible())
             {
                 if (_activeNumericEditEntry != null) CommitActiveNumericEdit();
@@ -68,17 +69,23 @@ namespace Dizzlow.ImpactCue
                     if (_activeNumericEditEntry != null) CommitActiveNumericEdit();
                     return;
                 }
-                if (!ReferenceEquals(_activeNumericEditEntry, field.Entry))
+                bool starting = !ReferenceEquals(_activeNumericEditEntry, field.Entry);
+                if (starting)
                 {
                     if (_activeNumericEditEntry != null) CommitActiveNumericEdit();
                     var value = Convert.ToDouble(field.Entry.BoxedValue, System.Globalization.CultureInfo.InvariantCulture);
                     BeginNumericEdit(field.Entry, field.Key, value);
                     NumericEditBuffers.TryGetValue(field.Key, out var text);
+                    if (UsesPercentField(field.Entry))
+                    {
+                        text = text?.TrimEnd('%') ?? string.Empty;
+                        NumericEditBuffers[field.Key] = text;
+                    }
                     NumericInput.Reset(text);
                     _numericInputScrollX = 0f;
                     _numericInputClearNativeFocus = true;
                 }
-                if (e.clickCount > 1) NumericInput.SelectAll();
+                if (e.clickCount > 1 || (starting && UsesPercentField(field.Entry))) NumericInput.SelectAll();
                 else NumericInput.Move(NumericCursorAt(field, mouse), e.shift);
                 _numericInputDragging = true;
                 _numericInputCaretAt = Time.realtimeSinceStartup;
@@ -140,9 +147,11 @@ namespace Dizzlow.ImpactCue
             for (var i = NumericPaintedFields.Count - 1; i >= 0; i--)
             {
                 var f = NumericPaintedFields[i];
+                var preferenceField = ReferenceEquals(f.Entry, Plugin.UiFontScale);
+                if (preferenceField != _interfacePreferencesOpen) continue;
                 if (f.HudEditor ? !_hudEditorOpen : !_open) continue;
                 if (f.WindowRect != (f.HudEditor ? _hudEditorRect : _windowRect)) continue;
-                if (f.Scroll != (f.HudEditor ? _hudEditorScroll : _settingsScroll)) continue;
+                if (f.Scroll != (preferenceField ? _interfacePreferencesScroll : f.HudEditor ? _hudEditorScroll : _settingsScroll)) continue;
                 if (f.Search != (f.HudEditor ? _hudEditorSearch : _search) ||
                     f.Category != _selectedCategory || f.Major != _selectedMajorCategory) continue;
                 if (f.HitRect.width > 0f && f.HitRect.height > 0f && f.HitRect.Contains(mouse)) return f;
@@ -189,8 +198,6 @@ namespace Dizzlow.ImpactCue
                 }
                 var hover = GUI.enabled && rect.Contains(Event.current.mousePosition);
                 style.Draw(rect, NumericInputContent, hover, false, false, active);
-                if (active && GUI.enabled)
-                    DrawSolidRect(new Rect(rect.x + 9f, rect.yMax - 3f, Mathf.Max(0f, rect.width - 18f), 1f), GetInterfaceAccentColor(0.87f));
                 if (active)
                 {
                     var a = style.GetCursorPixelPosition(rect, NumericInputContent, NumericInput.Start);
@@ -219,7 +226,7 @@ namespace Dizzlow.ImpactCue
                     field.LocalRect = rect; field.ScreenRect = screen; field.HitRect = screen;
                     field.Style = style; field.ContentOffset = style.contentOffset; field.HudEditor = hud;
                     field.WindowRect = hud ? _hudEditorRect : _windowRect;
-                    field.Scroll = hud ? _hudEditorScroll : _settingsScroll;
+                    field.Scroll = ReferenceEquals(entry, Plugin.UiFontScale) ? _interfacePreferencesScroll : hud ? _hudEditorScroll : _settingsScroll;
                     field.Search = hud ? _hudEditorSearch : _search;
                     field.Category = _selectedCategory; field.Major = _selectedMajorCategory;
                     NumericPaintedFields.Add(field);
@@ -231,7 +238,11 @@ namespace Dizzlow.ImpactCue
         private static void ClipNumericInputViewport(int first)
         {
             if (Event.current == null || Event.current.type != EventType.Repaint) return;
-            var viewport = GUIUtility.GUIToScreenRect(GUILayoutUtility.GetLastRect());
+            ClipNumericFields(first, GUIUtility.GUIToScreenRect(GUILayoutUtility.GetLastRect()));
+        }
+
+        private static void ClipNumericFields(int first, Rect viewport)
+        {
             for (var i = first; i < NumericPaintedFields.Count; i++)
             {
                 var f = NumericPaintedFields[i];

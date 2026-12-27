@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Reflection;
 using UnityEngine;
 
@@ -156,7 +156,6 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-
         private static void DrawDeveloperIdentityCard(float width, string name, string role, string description, Texture2D texture, string linkUrl = null)
         {
             const float avatarSize = 64f;
@@ -253,7 +252,7 @@ namespace Dizzlow.ImpactCue
                 var oldNameColor = nameStyle.normal.textColor;
                 try
                 {
-                    var accent = new Color(0.98f, 0.67f, 0.24f, 1f);
+                    var accent = GetInterfaceAccentColor(1f);
                     var restColor = oldNameColor;
 
                     if (currentEvent == null || currentEvent.type == EventType.Repaint)
@@ -319,7 +318,7 @@ namespace Dizzlow.ImpactCue
             if (currentEvent != null && currentEvent.type != EventType.Repaint)
                 return;
 
-            var accent = new Color(0.98f, 0.67f, 0.24f, 1f);
+            var accent = GetInterfaceAccentColor(1f);
             var baseColor = new Color(0.83f, 0.84f, 0.88f, 0.97f);
 
             var oldColor = style.normal.textColor;
@@ -471,7 +470,7 @@ namespace Dizzlow.ImpactCue
                         hideFlags = HideFlags.HideAndDontSave
                     };
 
-                    if (!texture.LoadImage(bytes, false))
+                    if (!ImageConversion.LoadImage(texture, bytes, false))
                     {
                         UnityEngine.Object.Destroy(texture);
                         return null;

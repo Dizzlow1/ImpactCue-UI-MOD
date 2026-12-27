@@ -1,326 +1,237 @@
 using System;
-using System.Collections.Generic;
-using System.Reflection;
 using EFT;
 using EFT.Ballistics;
 using EFT.InventoryLogic;
-using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 
 namespace Dizzlow.ImpactCue
 {
     internal static class CombatPatcher
     {
-        [ThreadStatic]
-        private static int _damageHookDepth;
+        [ThreadStatic] private static int _damageHookDepth;
 
-        private const BindingFlags DeclaredInstance = BindingFlags.Instance | BindingFlags.Public |
-                                                      BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-
-        internal static void Apply(Harmony harmony)
+        internal static void Apply()
         {
-            var damagePrefix = new HarmonyMethod(typeof(CombatPatcher).GetMethod(
-                nameof(DamagePrefix), BindingFlags.Static | BindingFlags.NonPublic));
-            var damagePostfix = new HarmonyMethod(typeof(CombatPatcher).GetMethod(
-                nameof(DamagePostfix), BindingFlags.Static | BindingFlags.NonPublic));
-            var damageFinalizer = new HarmonyMethod(typeof(CombatPatcher).GetMethod(
-                nameof(DamageFinalizer), BindingFlags.Static | BindingFlags.NonPublic));
-            var killPostfix = new HarmonyMethod(typeof(CombatPatcher).GetMethod(
-                nameof(KillPostfix), BindingFlags.Static | BindingFlags.NonPublic));
-            var armorTraversalPostfix = new HarmonyMethod(typeof(CombatPatcher).GetMethod(
-                nameof(ArmorTraversalPostfix), BindingFlags.Static | BindingFlags.NonPublic));
-            var shotPrefix = new HarmonyMethod(typeof(CombatPatcher).GetMethod(
-                nameof(ShotPrefix), BindingFlags.Static | BindingFlags.NonPublic));
-            var shotFinalizer = new HarmonyMethod(typeof(CombatPatcher).GetMethod(
-                nameof(ShotFinalizer), BindingFlags.Static | BindingFlags.NonPublic));
-
-            var damagePatched = 0;
-            var killPatched = 0;
-            var shotContextPatched = 0;
-            var armorTraversalPatched = 0;
-
-            foreach (var type in SafeGetTypes(typeof(Player).Assembly))
+            ImpactPatch.Install<ImpactCueShotCountPatch>(typeof(Player), "OnMakingShot");
+            foreach (var type in new[] { typeof(Player), typeof(ClientPlayer) })
             {
-                if (type == null || !typeof(Player).IsAssignableFrom(type))
-                    continue;
+                ImpactPatch.Install<ImpactCueDamagePatch>(type, nameof(Player.ApplyDamageInfo));
+                ImpactPatch.Install<ImpactCueShotPatch>(type, nameof(Player.ApplyShot));
+            }
+            ImpactPatch.Install<ImpactCueKillPatch>(typeof(Player), nameof(Player.OnBeenKilledByAggressor));
+            ImpactPatch.Install<ImpactCueKillPatch>(typeof(LocalPlayer), nameof(Player.OnBeenKilledByAggressor));
+            ImpactPatch.Install<ImpactCueArmorBreakPatch>(typeof(ArmorComponent), nameof(ArmorComponent.ApplyDamage));
+            ImpactPatch.Install<ImpactCueArmorPatch>(typeof(Player), nameof(Player.ProceedDamageThroughArmor));
+        }
 
-                foreach (var method in type.GetMethods(DeclaredInstance))
-                {
-                    try
-                    {
-                        if (method.Name == "ApplyDamageInfo" && IsCompatibleDamageMethod(method))
-                        {
-                            harmony.CreateProcessor(method)
-                                .AddPrefix(damagePrefix)
-                                .AddPostfix(damagePostfix)
-                                .AddFinalizer(damageFinalizer)
-                                .Patch();
-                            damagePatched++;
-                        }
-                        else if (IsCompatibleShotMethod(method))
-                        {
-                            harmony.CreateProcessor(method)
-                                .AddPrefix(shotPrefix)
-                                .AddFinalizer(shotFinalizer)
-                                .Patch();
-                            shotContextPatched++;
-                        }
-                        else if (method.Name == "OnBeenKilledByAggressor" && IsCompatibleKillMethod(method))
-                        {
-                            harmony.CreateProcessor(method).AddPostfix(killPostfix).Patch();
-                            killPatched++;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Plugin.Log?.LogWarning($"ImpactCue: could not patch {type.FullName}.{method.Name}: {ex.Message}");
-                    }
-                }
+        private sealed class ImpactCueShotCountPatch : ImpactPatch
+        {
+            [PatchPostfix]
+            private static void Postfix(Player __instance)
+            {
+                if (__instance != null && __instance.IsYourPlayer) RaidReadout.Fired();
+            }
+        }
+
+        private sealed class ImpactCueDamagePatch : ImpactPatch
+        {
+            [PatchPrefix]
+            private static void DamagePrefix(out bool __state)
+            {
+                _damageHookDepth++;
+                __state = _damageHookDepth == 1;
             }
 
-            foreach (var method in typeof(Player).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            [PatchPostfix]
+            private static void DamagePostfix(object __instance, DamageInfo __0, EBodyPart __1, bool __state)
             {
-                if (!IsCompatibleArmorTraversalMethod(method))
-                    continue;
+                if (__0 == null) return;
+                try { Handle(__instance, __0, __1, __state); }
+                catch (Exception ex) { Plugin.Debug("DamagePostfix: " + ex.Message); }
+            }
 
+            private static void Handle(object __instance, DamageInfo __0, EBodyPart __1, bool __state)
+            {
+                if (!__state || !Plugin.ImpactCueEnabled.Value)
+                    return;
+
+                if (!(__instance is Player victim))
+                    return;
+
+                var info = __0;
+                if (victim.IsYourPlayer && Plugin.IncomingDirection.Value && (info.DamageType & EDamageType.Bullet) != 0)
+                    RaidReadout.Incoming(info.Direction);
+                if (info.Player == null)
+                    return;
+
+                var localAggressor = CombatIntrospection.IsLocalActor(info.Player);
+                var wantsLocalHitFeedback = localAggressor &&
+                    ((Plugin.EnableHitMarker != null && Plugin.EnableHitMarker.Value) ||
+                     (Plugin.ShowDamageNumber != null && Plugin.ShowDamageNumber.Value) ||
+                     (Plugin.HitSoundEnabled != null && Plugin.HitSoundEnabled.Value) ||
+                     (Plugin.ArmorHitIconEnabled != null && Plugin.ArmorHitIconEnabled.Value));
+                var trackKillFeedHit = Plugin.EnableKillFeed != null && Plugin.EnableKillFeed.Value &&
+                                       (localAggressor || (Plugin.OwnKillsOnly != null && !Plugin.OwnKillsOnly.Value));
+
+                if (!wantsLocalHitFeedback && !trackKillFeedHit)
+                    return;
+
+                var lethal = false;
                 try
                 {
-                    harmony.CreateProcessor(method).AddPostfix(armorTraversalPostfix).Patch();
-                    armorTraversalPatched++;
+                    var controller = victim.HealthController;
+                    lethal = controller != null && !controller.IsAlive;
+                }
+                catch
+                {
+                    lethal = false;
+                }
+
+                if (trackKillFeedHit)
+                    CombatRuntime.RecordBulletHit(victim, info, __1, true, lethal, localAggressor);
+
+                if (!wantsLocalHitFeedback || victim.IsYourPlayer)
+                    return;
+
+                CombatRuntime.ReportHit(victim, info, __1, true, lethal);
+            }
+
+            [PatchFinalizer]
+            private static Exception DamageFinalizer(Exception __exception)
+            {
+                if (_damageHookDepth > 0)
+                    _damageHookDepth--;
+                return __exception;
+            }
+        }
+
+        private sealed class ImpactCueShotPatch : ImpactPatch
+        {
+            [PatchPrefix]
+            private static void ShotPrefix(object __instance, DamageInfo __0, EBodyPart __1,
+                EBodyPartColliderType __2, EArmorPlateCollider __3, out int __state)
+            {
+                __state = 0;
+                try
+                {
+                    if (Plugin.ImpactCueEnabled == null || !Plugin.ImpactCueEnabled.Value)
+                        return;
+                    if (!(__instance is Player victim) || __0 == null || __0.Player == null)
+                        return;
+                    if ((__0.DamageType & EDamageType.Bullet) == 0)
+                        return;
+                    if (!CombatIntrospection.IsLocalActor(__0.Player))
+                        return;
+
+                    __state = ShotCorrelationContext.Begin(victim, __1, __2, __3);
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log?.LogWarning($"ImpactCue: could not patch Player.{method.Name} armor traversal: {ex.Message}");
+                    Plugin.Debug("Shot correlation begin failed: " +
+                                 ex.GetType().Name + ": " + ex.Message);
                 }
             }
 
-            Plugin.Log?.LogInfo($"ImpactCue combat hooks ready: damage={damagePatched}, kills={killPatched}, shotContext={shotContextPatched}, armorTraversal={armorTraversalPatched}");
-        }
-
-        private static bool IsCompatibleArmorTraversalMethod(MethodInfo method)
-        {
-            if (method == null || method.Name != "ProceedDamageThroughArmor")
-                return false;
-
-            var parameters = method.GetParameters();
-            if (parameters.Length < 3)
-                return false;
-
-            var first = parameters[0].ParameterType;
-            var damageType = first.IsByRef ? first.GetElementType() : first;
-            return damageType == typeof(DamageInfo) &&
-                   parameters[1].ParameterType == typeof(EBodyPartColliderType) &&
-                   parameters[2].ParameterType == typeof(EArmorPlateCollider) &&
-                   typeof(List<ArmorComponent>).IsAssignableFrom(method.ReturnType);
-        }
-
-        private static void ArmorTraversalPostfix(object __instance, ref DamageInfo __0,
-            EBodyPartColliderType __1, EArmorPlateCollider __2, List<ArmorComponent> __result)
-        {
-            try
+            [PatchFinalizer]
+            private static Exception ShotFinalizer(Exception __exception, int __state)
             {
-                if (Plugin.ImpactCueEnabled == null || !Plugin.ImpactCueEnabled.Value)
-                    return;
-                if (!(__instance is Player victim) || __0.Player == null)
-                    return;
-
-                if (!CombatIntrospection.IsLocalActor(__0.Player))
-                    return;
-
-                var armorContact = __result != null && __result.Count > 0;
-                ArmorContactTracker.RecordTraversal(victim, __0, __1, __2, armorContact);
-
-                if (armorContact && (__0.DamageType & EDamageType.Bullet) != 0)
-                    ArmorHitIconRenderer.Trigger(CombatRuntime.IsResolvedArmorPenetration(__0));
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Armor traversal tracking failed: " +
-                             ex.GetType().Name + ": " + ex.Message);
-            }
-        }
-
-        private static bool IsCompatibleShotMethod(MethodInfo method)
-        {
-            if (method == null ||
-                (method.Name != "ApplyShot" && method.Name != "ApplyClientShot" && method.Name != "HandleSniperShot"))
-                return false;
-
-            var parameters = method.GetParameters();
-            return parameters.Length >= 4 &&
-                   parameters[0].ParameterType == typeof(DamageInfo) &&
-                   parameters[1].ParameterType == typeof(EBodyPart) &&
-                   parameters[2].ParameterType == typeof(EBodyPartColliderType) &&
-                   parameters[3].ParameterType == typeof(EArmorPlateCollider);
-        }
-
-        private static void ShotPrefix(object __instance, DamageInfo __0, EBodyPart __1,
-            EBodyPartColliderType __2, EArmorPlateCollider __3, out int __state)
-        {
-            __state = 0;
-            try
-            {
-                if (Plugin.ImpactCueEnabled == null || !Plugin.ImpactCueEnabled.Value)
-                    return;
-                if (!(__instance is Player victim) || __0.Player == null)
-                    return;
-                if ((__0.DamageType & EDamageType.Bullet) == 0)
-                    return;
-                if (!CombatIntrospection.IsLocalActor(__0.Player))
-                    return;
-
-                __state = ShotCorrelationContext.Begin(victim, __1, __2, __3);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Debug("Shot correlation begin failed: " +
-                             ex.GetType().Name + ": " + ex.Message);
-            }
-        }
-
-        private static Exception ShotFinalizer(Exception __exception, int __state)
-        {
-            if (__state > 0)
-            {
-                ArmorContactTracker.DiscardContext(__state);
-                ShotCorrelationContext.End(__state);
-            }
-
-            return __exception;
-        }
-
-        private static bool IsCompatibleDamageMethod(MethodInfo method)
-        {
-            if (method == null)
-                return false;
-
-            var parameters = method.GetParameters();
-            return parameters.Length >= 2 &&
-                   typeof(DamageInfo).IsAssignableFrom(parameters[0].ParameterType) &&
-                   parameters[1].ParameterType == typeof(EBodyPart);
-        }
-
-        private static bool IsCompatibleKillMethod(MethodInfo method)
-        {
-            if (method == null)
-                return false;
-
-            var parameters = method.GetParameters();
-            return parameters.Length >= 3 &&
-                   typeof(IPlayer).IsAssignableFrom(parameters[0].ParameterType) &&
-                   typeof(DamageInfo).IsAssignableFrom(parameters[1].ParameterType) &&
-                   parameters[2].ParameterType == typeof(EBodyPart);
-        }
-
-        private static IEnumerable<Type> SafeGetTypes(Assembly assembly)
-        {
-            try
-            {
-                return assembly.GetTypes();
-            }
-            catch (ReflectionTypeLoadException ex)
-            {
-                var types = ex.Types;
-                if (types == null || types.Length == 0)
-                    return Array.Empty<Type>();
-
-                var validCount = 0;
-                for (var i = 0; i < types.Length; i++)
+                if (__state > 0)
                 {
-                    if (types[i] != null)
-                        validCount++;
+                    ArmorContactTracker.DiscardContext(__state);
+                    ShotCorrelationContext.End(__state);
                 }
 
-                if (validCount == types.Length)
-                    return types;
+                return __exception;
+            }
+        }
 
-                var valid = new Type[validCount];
-                var index = 0;
-                for (var i = 0; i < types.Length; i++)
+        private sealed class ImpactCueKillPatch : ImpactPatch
+        {
+            [PatchPostfix]
+            private static void KillPostfix(object __instance, IPlayer __0, DamageInfo __1, EBodyPart __2)
+            {
+                if (__1 == null) return;
+                try { Handle(__instance, __0, __1, __2); }
+                catch (Exception ex) { Plugin.Debug("KillPostfix: " + ex.Message); }
+            }
+
+            private static void Handle(object __instance, IPlayer __0, DamageInfo __1, EBodyPart __2)
+            {
+                if (!Plugin.ImpactCueEnabled.Value)
+                    return;
+
+                if (!(__instance is Player victim))
+                    return;
+
+                object aggressor = __0 != null ? (object)__0 : (object)__1.Player;
+                var killWeapon = __1.Weapon;
+                var part = __2;
+
+                var localKill = CombatIntrospection.IsLocalActor(aggressor);
+                CombatRuntime.ReportKill(victim, aggressor, part, true, localKill, killWeapon, __1);
+            }
+        }
+
+        private sealed class ImpactCueArmorBreakPatch : ImpactPatch
+        {
+            [PatchPrefix]
+            private static void Prefix(ArmorComponent __instance, ref DamageInfo __0, out float __state)
+            {
+                __state = 0f;
+                if (!Plugin.ImpactCueEnabled.Value || (!Plugin.BreakSound.Value && !Plugin.CustomShield.Value)) return;
+                try
                 {
-                    if (types[i] != null)
-                        valid[index++] = types[i];
+                    if (__0 == null || (__0.DamageType & EDamageType.Bullet) == 0 || __0.Player == null ||
+                        !CombatIntrospection.IsLocalActor(__0.Player)) return;
+                    __state = __instance.Repairable?.Durability ?? 0f;
                 }
-                return valid;
+                catch (Exception ex) { Plugin.Debug("Read armor: " + ex.Message); }
             }
-            catch (Exception ex)
+
+            [PatchPostfix]
+            private static void Postfix(ArmorComponent __instance, ref DamageInfo __0, float __state)
             {
-                Plugin.Log?.LogWarning("ImpactCue: failed to inspect EFT player types: " + ex.Message);
-                return Array.Empty<Type>();
+                if (!(__state > 0f)) return;
+                try
+                {
+                    if (__0 == null || !(__instance.Repairable?.Durability <= 0f)) return;
+                    if (Plugin.CustomShield.Value)
+                        ArmorHitIconRenderer.Trigger(CombatRuntime.IsResolvedArmorPenetration(__0), true);
+                    if (Plugin.BreakSound.Value && Plugin.HitSoundEnabled.Value)
+                        HitSoundManager.QueueBreak(Plugin.HitSoundMuteScoped.Value && CombatIntrospection.IsAiming(__0.Player));
+                }
+                catch (Exception ex) { Plugin.Debug("Armor break: " + ex.Message); }
             }
         }
 
-        private static void DamagePrefix(out bool __state)
+        private sealed class ImpactCueArmorPatch : ImpactPatch
         {
-
-            _damageHookDepth++;
-            __state = _damageHookDepth == 1;
-        }
-
-        private static void DamagePostfix(object __instance, DamageInfo __0, EBodyPart __1, bool __state)
-        {
-            if (!__state || !Plugin.ImpactCueEnabled.Value)
-                return;
-
-            if (!(__instance is Player victim))
-                return;
-
-            var info = __0;
-            if (info.Player == null)
-                return;
-
-            var localAggressor = CombatIntrospection.IsLocalActor(info.Player);
-            var wantsLocalHitFeedback = localAggressor &&
-                ((Plugin.EnableHitMarker != null && Plugin.EnableHitMarker.Value) ||
-                 (Plugin.ShowDamageNumber != null && Plugin.ShowDamageNumber.Value) ||
-                 (Plugin.HitSoundEnabled != null && Plugin.HitSoundEnabled.Value));
-            var trackKillFeedHit = Plugin.EnableKillFeed != null && Plugin.EnableKillFeed.Value &&
-                                   (localAggressor || (Plugin.OwnKillsOnly != null && !Plugin.OwnKillsOnly.Value));
-
-            if (!wantsLocalHitFeedback && !trackKillFeedHit)
-                return;
-
-            var lethal = false;
-            try
+            [PatchPostfix]
+            private static void ArmorTraversalPostfix(object __instance, ref DamageInfo __0,
+                EBodyPartColliderType __1, EArmorPlateCollider __2, Il2CppSystem.Collections.Generic.List<ArmorComponent> __result)
             {
-                var controller = victim.HealthController;
-                lethal = controller != null && !controller.IsAlive;
+                try
+                {
+                    if (Plugin.ImpactCueEnabled == null || !Plugin.ImpactCueEnabled.Value)
+                        return;
+                    if (!(__instance is Player victim) || __0 == null || __0.Player == null)
+                        return;
+
+                    if (!CombatIntrospection.IsLocalActor(__0.Player))
+                        return;
+
+                    var armorContact = __result != null && __result.Count > 0;
+                    ArmorContactTracker.RecordTraversal(victim, __0, __1, __2, armorContact);
+
+                    if (armorContact && (__0.DamageType & EDamageType.Bullet) != 0)
+                        ArmorHitIconRenderer.Trigger(CombatRuntime.IsResolvedArmorPenetration(__0));
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Debug("Armor traversal tracking failed: " +
+                                 ex.GetType().Name + ": " + ex.Message);
+                }
             }
-            catch
-            {
-                lethal = false;
-            }
-
-            if (trackKillFeedHit)
-                CombatRuntime.RecordBulletHit(victim, info, __1, true, lethal, localAggressor);
-
-            if (!wantsLocalHitFeedback || victim.IsYourPlayer)
-                return;
-
-            CombatRuntime.ReportHit(victim, info, __1, true, lethal);
-        }
-
-        private static Exception DamageFinalizer(Exception __exception)
-        {
-
-            if (_damageHookDepth > 0)
-                _damageHookDepth--;
-            return __exception;
-        }
-
-        private static void KillPostfix(object __instance, IPlayer __0, DamageInfo __1, EBodyPart __2)
-        {
-            if (!Plugin.ImpactCueEnabled.Value)
-                return;
-
-            if (!(__instance is Player victim))
-                return;
-
-            object aggressor = __0 != null ? (object)__0 : (object)__1.Player;
-            var killWeapon = __1.Weapon;
-            var part = __2;
-
-            var localKill = CombatIntrospection.IsLocalActor(aggressor);
-            CombatRuntime.ReportKill(victim, aggressor, part, true, localKill, killWeapon);
         }
     }
 }

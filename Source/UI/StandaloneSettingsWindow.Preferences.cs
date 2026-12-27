@@ -22,11 +22,14 @@ namespace Dizzlow.ImpactCue
             new Color(0.16f, 0.28f, 0.56f, 1f),
             new Color(0.08f, 0.34f, 0.52f, 1f),
             new Color(0.46f, 0.18f, 0.52f, 1f),
-            new Color(0.56f, 0.30f, 0.10f, 1f),
+            new Color(0.08f, 0.44f, 0.36f, 1f),
             new Color(0.52f, 0.15f, 0.18f, 1f),
             new Color(0.42f, 0.42f, 0.45f, 1f)
         };
 
+        private enum PreferencePage { Display, Layout, Share, Reset }
+        private static PreferencePage _preferencePage;
+        private static int _resetPreferenceScope = -1;
         private static bool _interfacePreferencesOpen;
         private static Vector2 _interfacePreferencesScroll;
         private static bool _fontPickerOpen;
@@ -41,66 +44,22 @@ namespace Dizzlow.ImpactCue
         private static Rect _interfacePreferencesButtonRect;
         private static bool _interfacePreferencesButtonRectValid;
 
-        private static void DrawInterfacePreferencesButton(Rect rect)
+        private static void ToggleInterfacePreferences()
         {
-            _interfacePreferencesButtonRect = rect;
-            _interfacePreferencesButtonRectValid = true;
-            var currentEvent = Event.current;
-            var hovered = currentEvent != null && rect.Contains(currentEvent.mousePosition);
-            var hover = GetAnimatedButtonValue(
-                ButtonHoverAnimations,
-                "interface:gear-hover",
-                hovered ? 1f : 0f,
-                9f);
-
-            if (currentEvent == null || currentEvent.type == EventType.Repaint)
+            if (_interfacePreferencesOpen)
             {
-                var baseColor = _interfacePreferencesOpen
-                    ? new Color(0.16f, 0.12f, 0.07f, 0.98f)
-                    : new Color(0.045f, 0.052f, 0.064f, 0.96f);
-                var hoverColor = _interfacePreferencesOpen
-                    ? new Color(0.24f, 0.15f, 0.07f, 1f)
-                    : new Color(0.085f, 0.095f, 0.115f, 0.99f);
-                DrawRoundedPanelApprox(
-                    rect,
-                    Color.Lerp(baseColor, hoverColor, hover),
-                    new Color(0f, 0f, 0f, 0.42f),
-                    4f);
-
-                if (_interfacePreferencesOpen)
-                    DrawSolidRect(new Rect(rect.x, rect.yMax - 2f, rect.width, 2f), GetInterfaceAccentColor(0.92f));
-
-                var iconRect = new Rect(rect.x + 8f, rect.y + 6f, 16f, 16f);
-                var iconColor = _interfacePreferencesOpen
-                    ? GetInterfaceAccentColor()
-                    : Color.Lerp(new Color(0.68f, 0.72f, 0.78f, 0.88f), GetInterfaceAccentColor(), hover * 0.70f);
-                DrawMajorCategoryGlyph(iconRect, SettingsMajorCategoryId.General, iconColor);
+                CloseInterfacePreferences();
+            }
+            else
+            {
+                _interfacePreferencesOpen = true;
+                SetPreferencePage(PreferencePage.Display);
             }
 
-            if (GUI.Button(rect, GUIContent.none, GUIStyle.none))
-            {
-                if (_interfacePreferencesOpen)
-                {
-                    CloseInterfacePreferences();
-                }
-                else
-                {
-                    CloseWhatsNew();
-                    _interfacePreferencesOpen = true;
-                    CloseSettingContextMenu();
-                    CloseSelectionPopup();
-                    GUI.FocusControl(null);
-                    _fontPickerOpen = false;
-                    _fontSearch = string.Empty;
-                    _interfacePreferencesScroll = Vector2.zero;
-                    CloseColorPicker();
-                }
-
-                _settingsVisualPreviewKind = SettingsVisualPreviewKind.None;
-                _settingsVisualPreviewUntil = 0f;
-                _killEffectPreviewOverlayUntil = 0f;
-                ClearResetConfirmation();
-            }
+            _settingsVisualPreviewKind = SettingsVisualPreviewKind.None;
+            _settingsVisualPreviewUntil = 0f;
+            _killEffectPreviewOverlayUntil = 0f;
+            ClearResetConfirmation();
         }
 
         private static void CloseInterfacePreferences()
@@ -108,74 +67,114 @@ namespace Dizzlow.ImpactCue
             if (!_interfacePreferencesOpen && !_fontPickerOpen)
                 return;
 
+            SetPreferencePage(PreferencePage.Display);
             _interfacePreferencesOpen = false;
-            _fontPickerOpen = false;
-            _fontSearch = string.Empty;
-            _sharePending = null;
             try { Plugin.SaveConfig(); } catch { }
         }
 
+        private static void SetPreferencePage(PreferencePage page)
+        {
+            CommitActiveNumericEdit();
+            CancelSliderConfigBatch(true);
+            CloseSettingContextMenu();
+            CloseSelectionPopup();
+            CloseColorPicker();
+            ClearResetConfirmation();
+            if (_open && Event.current != null) GUI.FocusControl(null);
+            _preferencePage = page;
+            _interfacePreferencesScroll = Vector2.zero;
+            _fontPickerOpen = false;
+            _fontSearch = string.Empty;
+            _sharePending = null;
+            _sharePreviewSnapshot = string.Empty;
+            _shareMessage = string.Empty;
+        }
+
+        private static Rect PreferenceBounds(Rect host)
+        {
+            float width = Mathf.Min(436f, host.width - 24f);
+            float top = HeaderHeight;
+            float desired = _fontPickerOpen ? 440f : _preferencePage switch
+            {
+                PreferencePage.Display => 414f,
+                PreferencePage.Layout => 284f,
+                _ => 440f
+            };
+            float height = Mathf.Min(desired, host.height - top - 12f);
+            return new Rect(host.width - width - 12f, top, width, height);
+        }
+
+        private static string PreferenceTabName(PreferencePage page) => page switch
+        {
+            PreferencePage.Display => MenuLabel("Display", "表示"),
+            PreferencePage.Layout => MenuLabel("Layout", "配置"),
+            PreferencePage.Share => MenuLabel("Share", "共有"),
+            _ => MenuLabel("Reset", "初期化")
+        };
+
         private static void DrawInterfacePreferencesPopover(Rect hostRect)
         {
-            const float preferredWidth = 400f;
-            var width = Mathf.Min(preferredWidth, Mathf.Max(340f, hostRect.width - 48f));
-            width = Mathf.Min(width, Mathf.Max(1f, hostRect.width - 32f));
-            var y = HeaderHeight - 8f;
-            var height = Mathf.Min(540f, Mathf.Max(340f, hostRect.height - HeaderHeight - 30f));
-            height = Mathf.Min(height, Mathf.Max(1f, hostRect.height - y - 16f));
-            var x = Mathf.Max(16f, hostRect.width - width - 26f);
-            var panelRect = new Rect(x, y, width, height);
-            HandleInterfacePreferencesOutsideClick(panelRect, hostRect);
-            if (!_interfacePreferencesOpen)
-                return;
-            DrawRoundedPanelApprox(
-                panelRect,
-                GetInterfaceTintColor(0.16f, 0.995f),
-                new Color(1f, 1f, 1f, 0.055f),
-                9f);
+            var panel = PreferenceBounds(hostRect);
+            HandleInterfacePreferencesOutsideClick(panel, hostRect);
+            if (!_interfacePreferencesOpen) return;
 
-            DrawSolidRect(
-                new Rect(panelRect.x + 10f, panelRect.y + 1f, panelRect.width - 20f, 2f),
-                GetInterfaceAccentColor(0.78f));
-
-            var titleRect = new Rect(panelRect.x + 18f, panelRect.y + 14f, panelRect.width - 70f, 26f);
-            GUI.Label(
-                titleRect,
-                LocalizationManager.GetUiText("settings.interface.title", "Interface Settings"),
-                _settingNameStyle);
-            GUI.Label(
-                new Rect(panelRect.x + 18f, panelRect.y + 40f, panelRect.width - 70f, 22f),
-                LocalizationManager.GetUiText(
-                    "settings.interface.subtitle",
-                    "Customize the built-in settings window without changing HUD rendering."),
-                _descriptionStyle);
-
-            var closeRect = new Rect(panelRect.xMax - 42f, panelRect.y + 13f, 26f, 26f);
-            if (DrawCloseButton(closeRect))
+            DrawRoundedPanelApprox(panel, SettingsUiTheme.Colors.WindowSurface, SettingsUiTheme.Colors.BorderSubtle, 12f);
+            var close = new Rect(panel.xMax - 40f, panel.y + 7f, 30f, 30f);
+            if (DrawCloseButton(close)) { CloseInterfacePreferences(); return; }
+            var title = new Rect(panel.x + 16f, panel.y + 7f, panel.width - 64f, 30f);
+            if (_fontPickerOpen)
             {
-                CloseInterfacePreferences();
+                DrawFontPicker(panel, title);
                 return;
             }
 
-            DrawSolidRect(
-                new Rect(panelRect.x + 16f, panelRect.y + 70f, panelRect.width - 32f, 1f),
-                new Color(1f, 1f, 1f, 0.07f));
-
-            var contentRect = new Rect(
-                panelRect.x + 16f,
-                panelRect.y + 80f,
-                panelRect.width - 32f,
-                panelRect.height - 96f);
-            GUILayout.BeginArea(contentRect);
+            DrawFittedMenuLabel(title, MenuLabel("Settings", "設定"), _hudHeadingStyle);
+            var tabs = new Rect(panel.x + 10f, panel.y + 44f, panel.width - 20f, 32f);
+            var body = new Rect(tabs.x, tabs.yMax, tabs.width, panel.height - 86f);
+            DrawFolderPanel(body, _preferencePage == PreferencePage.Display, _preferencePage == PreferencePage.Reset);
+            GUI.BeginGroup(tabs);
             try
             {
-                DrawInterfacePreferences(contentRect.width);
+                for (int i = 0; i < 4; i++)
+                {
+                    var page = (PreferencePage)i;
+                    float x = Mathf.Round(tabs.width * i / 4f);
+                    var tab = new Rect(x, 0f, Mathf.Round(tabs.width * (i + 1) / 4f) - x, tabs.height);
+                    if (DrawSubcategoryTab(tab, PreferenceTabName(page), page == _preferencePage,
+                        PreferenceTabKeys[i], true) && page != _preferencePage)
+                        SetPreferencePage(page);
+                }
             }
-            finally
+            finally { GUI.EndGroup(); }
+
+            var content = new Rect(body.x + 10f, body.y + 10f, body.width - 20f, body.height - 20f);
+            if (_preferencePage == PreferencePage.Display)
             {
-                GUILayout.EndArea();
+                DrawDisplayPreferences(content);
+                return;
             }
+
+            GUILayout.BeginArea(content);
+            try
+            {
+                _interfacePreferencesScroll = GUILayout.BeginScrollView(_interfacePreferencesScroll, false, false,
+                    GUIStyle.none, GUI.skin.verticalScrollbar, _scrollViewStyle);
+                try
+                {
+                    switch (_preferencePage)
+                    {
+                        case PreferencePage.Layout: DrawLayoutPreferences(); break;
+                        case PreferencePage.Share: DrawShareCodePreferences(); break;
+                        case PreferencePage.Reset: DrawResetPreferences(); break;
+                    }
+                }
+                finally { GUILayout.EndScrollView(); }
+            }
+            finally { GUILayout.EndArea(); }
         }
+
+        private static readonly string[] PreferenceTabKeys =
+            { "prefs:display", "prefs:layout", "prefs:share", "prefs:reset" };
 
         private static void HandleInterfacePreferencesOutsideClick(Rect panelRect, Rect hostRect)
         {
@@ -197,273 +196,181 @@ namespace Dizzlow.ImpactCue
 
             CloseInterfacePreferences();
             e.Use();
-
         }
 
-        private static void DrawInterfacePreferences(float width)
+        private static void DrawDisplayPreferences(Rect viewport)
         {
-            _interfacePreferencesScroll = GUILayout.BeginScrollView(
-                _interfacePreferencesScroll,
-                false,
-                true,
-                GUIStyle.none,
-                GUI.skin.verticalScrollbar,
-                _scrollViewStyle);
-
+            const float height = 306f;
+            var width = viewport.width - (viewport.height < height ? 20f : 0f);
+            if (viewport.height >= height) _interfacePreferencesScroll = Vector2.zero;
+            var view = new Rect(0f, 0f, width, height);
+            var start = NumericPaintedFields.Count;
+            _interfacePreferencesScroll = GUI.BeginScrollView(viewport, _interfacePreferencesScroll, view,
+                false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
             try
             {
-                DrawInterfacePreferenceSection(
-                    LocalizationManager.GetUiText("settings.interface.appearance", "APPEARANCE"));
-
-                DrawInterfacePreferenceRow(
-                    LocalizationManager.GetUiText("settings.interface.tint", "Color scheme"),
-                    LocalizationManager.GetUiText(
-                        "settings.interface.tint_desc",
-                        "Choose the interface color. Controls and highlights follow the same accent."),
-                    width,
-                    DrawInterfaceTintControl);
-
-                DrawInterfacePreferenceRow(
-                    LocalizationManager.GetUiText("settings.interface.font_size", "UI Scale"),
-                    LocalizationManager.GetUiText(
-                        "settings.interface.font_size_desc",
-                        "Scale interface text without changing HUD rendering."),
-                    width,
-                    delegate
-                    {
-                        if (Plugin.UiFontScale != null)
-                            DrawValueControl(Plugin.UiFontScale);
-                    });
-
-                DrawInterfacePreferenceRow(
-                    LocalizationManager.GetUiText("settings.interface.language", "Language"),
-                    LocalizationManager.GetUiText(
-                        "settings.interface.language_desc",
-                        "Language used by the ImpactCue settings interface."),
-                    width,
-                    delegate
-                    {
-                        if (Plugin.InterfaceLanguage != null)
-                            DrawValueControl(Plugin.InterfaceLanguage);
-                    });
-
-                DrawInterfacePreferenceSection(
-                    LocalizationManager.GetUiText("settings.interface.typography", "TYPOGRAPHY"));
-
-                DrawInterfacePreferenceRow(
-                    LocalizationManager.GetUiText("settings.interface.font_family", "Font Family"),
-                    LocalizationManager.GetUiText(
-                        "settings.interface.font_family_desc",
-                        "Default automatically prefers Segoe UI on Windows with CJK fallbacks."),
-                    width,
-                    DrawFontPreferenceControl);
-
-                DrawInterfacePreferenceSection(
-                    LocalizationManager.GetUiText("settings.interface.window", "WINDOW"));
-
-                DrawInterfacePreferenceRow(
-                    LocalizationManager.GetUiText("settings.interface.navigation_position", "Navigation Position"),
-                    LocalizationManager.GetUiText(
-                        "settings.interface.navigation_position_desc",
-                        "Dock the category bar on the left, top, right, or bottom. You can also drag the navigation header directly."),
-                    width,
-                    DrawNavigationPlacementPreferenceControl);
-
-                GUILayout.Label(
-                    LocalizationManager.GetUiText(
-                        "settings.interface.window_resize_hint",
-                        "Resize the settings window by dragging any corner."),
-                    _descriptionStyle);
-                GUILayout.Space(8f);
-                if (DrawActionButton(
-                        LocalizationManager.GetUiText("settings.interface.reset_layout", "RESET LAYOUT"),
-                        ActionButtonKind.Standard,
-                        32f,
-                        "interface:reset-layout"))
-                    ResetInterfaceLayoutOnly();
-
-                GUILayout.Space(6f);
-                if (DrawActionButton(
-                        LocalizationManager.GetUiText("settings.interface.reset", "RESET APPEARANCE & LAYOUT"),
-                        ActionButtonKind.Danger,
-                        32f,
-                        "interface:reset"))
-                    ResetInterfaceAppearanceAndLayout();
-
-                GUILayout.Space(12f);
-                DrawShareCodePreferences(width);
+                DrawDisplayControls(width);
             }
             finally
             {
-                GUILayout.EndScrollView();
+                GUI.EndScrollView();
+                if (Event.current.type == EventType.Repaint)
+                    ClipNumericFields(start, GUIUtility.GUIToScreenRect(viewport));
             }
         }
 
-        private static void DrawInterfacePreferenceSection(string label)
+        private static void DrawDisplayControls(float width)
         {
-            GUILayout.Space(6f);
-            GUILayout.Label(label ?? string.Empty, _sectionCaptionStyle);
-            var line = GUILayoutUtility.GetRect(1f, 1f, GUILayout.ExpandWidth(true), GUILayout.Height(1f));
-            DrawSolidRect(line, new Color(1f, 1f, 1f, 0.065f));
-            GUILayout.Space(3f);
+            DrawRoundedFillApprox(new Rect(0f, 0f, width, 189f), SettingsUiTheme.Colors.CardSurface, 10f);
+            float inner = width - 24f;
+            float labelWidth = Mathf.Min(119f, inner * .38f);
+            float left = 12f + labelWidth;
+            float control = inner - labelWidth;
+            var label = new Rect(12f, 10f, labelWidth - 6f, 30f);
+            DrawFittedMenuLabel(label, LocalizationManager.GetUiText("settings.interface.language", "Language"), _dropdownValueStyle);
+            if (Plugin.InterfaceLanguage != null && TryGetAcceptableList(Plugin.InterfaceLanguage, out var values) && values.Length > 0)
+                DrawChoiceAt(new Rect(left, label.y, control, 30f), Plugin.InterfaceLanguage, values, StringSelectionFormatter);
+
+            label.y += 37f;
+            DrawFittedMenuLabel(label, LocalizationManager.GetUiText("settings.interface.font_family", "Font"), _dropdownValueStyle);
+            var picker = new Rect(left, label.y, control, 30f);
+            var hovered = GUI.enabled && picker.Contains(Event.current.mousePosition);
+            DrawRoundedPanelApprox(picker, hovered ? SettingsUiTheme.Colors.ControlSurfaceHover : SettingsUiTheme.Colors.ControlSurface,
+                SettingsUiTheme.Colors.BorderSubtle, 7f);
+            var selected = Plugin.UiFontName?.Value;
+            if (string.IsNullOrWhiteSpace(selected) || selected == DefaultUiFontName) selected = MenuLabel("Automatic", "自動");
+            DrawFittedMenuLabel(new Rect(left + 12f, picker.y, control - 37f, 30f), selected, _dropdownValueStyle);
+            MenuGlyph(MenuIcon.ChevronRight, new Rect(picker.xMax - 23f, picker.y + 8f, 14f, 14f), SettingsUiTheme.Colors.TextSecondary);
+            if (GUI.Button(picker, GUIContent.none, GUIStyle.none)) SetFontPicker(true);
+
+            DrawHudPercentSlider(new Rect(12f, 85f, inner, 62f), MenuLabel("Text size", "文字サイズ"), Plugin.UiFontScale);
+            DrawHudSwitch(new Rect(12f, 148f, inner, 32f), MenuLabel("Reduce motion", "動きを減らす"), Plugin.UiReduceMotion);
+            DrawInterfaceTintControl(new Rect(0f, 199f, width, 107f));
         }
 
-        private static void DrawInterfacePreferenceRow(
-            string title,
-            string description,
-            float width,
-            Action drawControl)
+        private static void DrawLayoutPreferences()
         {
-            GUILayout.BeginVertical(_settingRowStyle);
+            GUILayout.BeginVertical(_cardStyle);
             try
             {
-                GUILayout.Space(2f);
-
-                var stacked = width < 680f || GetInterfaceFontScale() > 1.12f;
-                if (!stacked)
-                    GUILayout.BeginHorizontal();
-
-                try
-                {
-                    GUILayout.BeginVertical(stacked ? GUILayout.ExpandWidth(true) : GUILayout.Width(Mathf.Max(320f, width * 0.48f)));
-                    try
-                    {
-                        GUILayout.Label(title ?? string.Empty, _settingNameStyle, GUILayout.ExpandWidth(true));
-                        if (!string.IsNullOrWhiteSpace(description))
-                            GUILayout.Label(description, _descriptionStyle, GUILayout.ExpandWidth(true));
-                    }
-                    finally
-                    {
-                        GUILayout.EndVertical();
-                    }
-
-                    if (stacked)
-                        GUILayout.Space(6f);
-                    else
-                        GUILayout.Space(18f);
-
-                    GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
-                    try
-                    {
-                        drawControl?.Invoke();
-                    }
-                    finally
-                    {
-                        GUILayout.EndVertical();
-                    }
-                }
-                finally
-                {
-                    if (!stacked)
-                        GUILayout.EndHorizontal();
-                }
-
-                GUILayout.Space(2f);
+                GUILayout.Label(MenuLabel("Category bar", "カテゴリーの位置"), _settingNameStyle);
+                GUILayout.Space(7f);
+                DrawNavigationPlacementPreferenceControl();
             }
-            finally
-            {
-                GUILayout.EndVertical();
-            }
-
-            DrawRowSeparator();
+            finally { GUILayout.EndVertical(); }
+            GUILayout.Space(10f);
+            GUILayout.Label(LocalizationManager.GetUiText("settings.interface.window_resize_hint",
+                "Drag a corner to resize the window."), _descriptionStyle);
         }
 
-        private static void DrawFontPreferenceControl()
+        private static void DrawResetPreferences()
+        {
+            if (DrawResetChoice(0, MenuLabel("Window layout", "ウィンドウの配置"),
+                MenuLabel("Window size, position and category bar", "ウィンドウの位置、サイズ、カテゴリーの位置")))
+                ResetInterfaceLayoutOnly();
+            if (DrawResetChoice(1, MenuLabel("Display and layout", "表示と配置"),
+                MenuLabel("Also restores colors, fonts and motion", "配置に加え、色、フォント、動きも元に戻します")))
+                ResetInterfaceAppearanceAndLayout();
+            if (DrawResetChoice(2, MenuLabel("All settings", "すべての設定"),
+                MenuLabel("Includes HUD positions, presets and sounds", "HUDの位置、プリセット、サウンドも初期化します")))
+                ResetAllSettings();
+        }
+
+        private static bool DrawResetChoice(int scope, string name, string detail)
+        {
+            bool armed = _resetAllArmed && _resetPreferenceScope == scope;
+            bool pressed;
+            GUILayout.BeginVertical(_cardStyle);
+            try
+            {
+                var row = GUILayoutUtility.GetRect(120f, 32f, GUILayout.ExpandWidth(true), GUILayout.Height(32f));
+                var action = new Rect(row.xMax - 80f, row.y, 80f, 32f);
+                DrawFittedMenuLabel(new Rect(row.x, row.y, row.width - 86f, 32f), name, _settingNameStyle);
+                pressed = DrawActionButtonRect(action, armed ? MenuLabel("Confirm", "確定") : MenuLabel("Reset", "初期化"),
+                    armed || scope == 2 ? ActionButtonKind.Danger : ActionButtonKind.Standard, ResetKeys[scope], true);
+                GUILayout.Space(3f);
+                GUILayout.Label(detail, _descriptionStyle);
+            }
+            finally { GUILayout.EndVertical(); }
+            GUILayout.Space(8f);
+            if (!pressed) return false;
+            ClearResetConfirmation();
+            if (armed) return true;
+            _resetPreferenceScope = scope;
+            _resetAllArmed = true;
+            _resetArmExpiresAt = Time.realtimeSinceStartup + 4f;
+            return false;
+        }
+
+        private static readonly string[] ResetKeys = { "prefs:window", "prefs:appearance", "prefs:all" };
+
+        private static void SetFontPicker(bool open)
+        {
+            _fontPickerOpen = open;
+            _fontSearch = string.Empty;
+            _fontPickerScroll = Vector2.zero;
+            GUI.FocusControl(null);
+        }
+
+        private static void DrawFontPicker(Rect panel, Rect title)
         {
             EnsureInstalledUiFonts();
-
-            var configured = Plugin.UiFontName != null
-                ? Plugin.UiFontName.Value ?? DefaultUiFontName
-                : DefaultUiFontName;
-            if (string.IsNullOrWhiteSpace(configured))
-                configured = DefaultUiFontName;
-
-            GUILayout.BeginHorizontal();
-            try
+            var configured = Plugin.UiFontName?.Value;
+            if (string.IsNullOrWhiteSpace(configured)) configured = DefaultUiFontName;
+            var back = new Rect(title.x - 6f, title.y, 30f, 30f);
+            if (DrawTabArrowAt(back, MenuIcon.ChevronLeft, true, "prefs:font-back"))
             {
-                GUILayout.Label(configured, _valueLabelStyle, GUILayout.ExpandWidth(true), GUILayout.Height(30f));
-                GUILayout.Space(8f);
-                if (DrawCompactActionButton(
-                        _fontPickerOpen
-                            ? LocalizationManager.GetUiText("settings.interface.font_done", "DONE")
-                            : LocalizationManager.GetUiText("settings.interface.font_choose", "CHOOSE"),
-                        _fontPickerOpen ? ActionButtonKind.HudEditActive : ActionButtonKind.Standard,
-                        100f,
-                        30f,
-                        "interface:font-picker"))
-                {
-                    _fontPickerOpen = !_fontPickerOpen;
-                    _fontPickerScroll = Vector2.zero;
-                    if (!_fontPickerOpen)
-                        _fontSearch = string.Empty;
-                }
-            }
-            finally
-            {
-                GUILayout.EndHorizontal();
-            }
-
-            if (!_fontPickerOpen)
+                SetFontPicker(false);
                 return;
-
-            GUILayout.Space(8f);
+            }
+            DrawFittedMenuLabel(new Rect(title.x + 32f, title.y, title.width - 32f, title.height),
+                LocalizationManager.GetUiText("settings.interface.font_family", "Font"), _hudHeadingStyle);
+            var field = new Rect(panel.x + 14f, panel.y + 46f, panel.width - 28f, 32f);
             GUI.SetNextControlName("ImpactCueFontSearch");
-            _fontSearch = GUILayout.TextField(
-                _fontSearch ?? string.Empty,
-                _searchFieldStyle,
-                GUILayout.ExpandWidth(true),
-                GUILayout.Height(30f));
+            var search = GUI.TextField(field, _fontSearch, _textFieldStyle);
+            if (search != _fontSearch)
+            {
+                _fontPickerScroll = Vector2.zero;
+                _fontSearch = search;
+            }
+            if (_fontSearch.Length == 0 && GUI.GetNameOfFocusedControl() != "ImpactCueFontSearch")
+                DrawFittedMenuLabel(new Rect(field.x + 12f, field.y, field.width - 24f, 32f),
+                    MenuLabel("Search fonts", "フォントを検索"), _smallStyle);
 
-            GUILayout.Space(6f);
-            _fontPickerScroll = GUILayout.BeginScrollView(
-                _fontPickerScroll,
-                false,
-                true,
-                GUIStyle.none,
-                GUI.skin.verticalScrollbar,
-                _scrollViewStyle,
-                GUILayout.Height(220f));
+            GUILayout.BeginArea(new Rect(field.x, field.yMax + 9f, field.width, panel.height - 99f));
             try
             {
-                DrawFontChoice(DefaultUiFontName, configured);
-
-                var shown = 0;
-                if (_installedUiFonts != null)
+                _fontPickerScroll = GUILayout.BeginScrollView(_fontPickerScroll, false, false,
+                    GUIStyle.none, GUI.skin.verticalScrollbar, _scrollViewStyle);
+                try
                 {
-                    for (var i = 0; i < _installedUiFonts.Length; i++)
+                    DrawFontChoice(DefaultUiFontName, configured);
+                    int shown = 0;
+                    foreach (var name in _installedUiFonts)
                     {
-                        var fontName = _installedUiFonts[i];
-                        if (string.IsNullOrWhiteSpace(fontName) ||
-                            string.Equals(fontName, DefaultUiFontName, StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        if (!MatchesFontSearch(fontName, _fontSearch))
-                            continue;
-
-                        DrawFontChoice(fontName, configured);
-                        shown++;
-                        if (shown >= 160)
+                        if (string.IsNullOrWhiteSpace(name) || string.Equals(name, DefaultUiFontName, StringComparison.OrdinalIgnoreCase)
+                            || !MatchesFontSearch(name, _fontSearch)) continue;
+                        DrawFontChoice(name, configured);
+                        if (++shown == 160)
                         {
-                            GUILayout.Label(
-                                LocalizationManager.GetUiText(
-                                    "settings.interface.font_refine",
-                                    "More fonts are available. Refine the search to narrow the list."),
-                                _descriptionStyle);
+                            GUILayout.Label(LocalizationManager.GetUiText("settings.interface.font_refine",
+                                "Narrow the search to see more fonts."), _descriptionStyle);
                             break;
                         }
                     }
+                    if (shown == 0 && _fontSearch.Length > 0)
+                        GUILayout.Label(MenuLabel("No matching fonts", "該当するフォントがありません"), _descriptionStyle);
                 }
+                finally { GUILayout.EndScrollView(); }
             }
-            finally
-            {
-                GUILayout.EndScrollView();
-            }
+            finally { GUILayout.EndArea(); }
         }
 
         private static void DrawFontChoice(string fontName, string configured)
         {
             var selected = string.Equals(fontName, configured, StringComparison.OrdinalIgnoreCase);
             if (DrawNavigationButton(
-                    fontName,
+                    fontName == DefaultUiFontName ? MenuLabel("Automatic", "自動") : fontName,
                     selected,
                     "ui-font:" + fontName,
                     32f,
@@ -472,9 +379,7 @@ namespace Dizzlow.ImpactCue
             {
                 if (Plugin.UiFontName != null)
                     Plugin.UiFontName.Value = fontName;
-                _fontPickerOpen = false;
-                _fontSearch = string.Empty;
-                _fontPickerScroll = Vector2.zero;
+                SetFontPicker(false);
             }
             GUILayout.Space(3f);
         }
@@ -487,55 +392,47 @@ namespace Dizzlow.ImpactCue
                    fontName.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
-        private static void DrawInterfaceTintControl()
+        private static void DrawInterfaceTintControl(Rect card)
         {
-            if (Plugin.UiInterfaceTint == null)
-                return;
-
+            if (Plugin.UiInterfaceTint == null) return;
+            DrawRoundedFillApprox(card, SettingsUiTheme.Colors.CardSurface, 10f);
             var current = Plugin.UiInterfaceTint.Value;
-            GUILayout.BeginHorizontal();
-            try
+            var x = card.x + 12f;
+            var width = card.width - 24f;
+            DrawFittedMenuLabel(new Rect(x, card.y + 4f, width, 26f),
+                MenuLabel("Accent color", "アクセントカラー"), _dropdownValueStyle);
+            float cell = width / InterfaceTintPresets.Length;
+            float size = Mathf.Min(23f, cell - 5f);
+            for (int i = 0; i < InterfaceTintPresets.Length; i++)
             {
-                for (var i = 0; i < InterfaceTintPresets.Length; i++)
+                var preset = InterfaceTintPresets[i];
+                var target = new Rect(x + i * cell, card.y + 29f, cell, 34f);
+                if (Event.current.type == EventType.Repaint)
                 {
-                    var preset = InterfaceTintPresets[i];
-                    var rect = GUILayoutUtility.GetRect(24f, 24f, GUILayout.Width(24f), GUILayout.Height(24f));
-                    var selected = Mathf.Abs(current.r - preset.r) < 0.025f &&
-                                   Mathf.Abs(current.g - preset.g) < 0.025f &&
-                                   Mathf.Abs(current.b - preset.b) < 0.025f;
-
-                    if (Event.current == null || Event.current.type == EventType.Repaint)
+                    bool selected = Mathf.Abs(current.r - preset.r) < .025f &&
+                        Mathf.Abs(current.g - preset.g) < .025f && Mathf.Abs(current.b - preset.b) < .025f;
+                    var fill = ResolveInterfaceAccentFromTint(preset, 1f);
+                    float radius = size * .5f;
+                    var dot = new Rect(Mathf.Round(target.center.x - radius), Mathf.Round(target.center.y - radius), size, size);
+                    if (GUI.enabled && target.Contains(Event.current.mousePosition))
+                        fill = Color.Lerp(fill, Color.white, .16f);
+                    GUI.DrawTexture(dot, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 1f, fill, 0f, radius);
+                    if (selected)
                     {
-                        var swatchColor = ResolveInterfaceAccentFromTint(preset, 1f);
-                        DrawRoundedPanelApprox(
-                            rect,
-                            swatchColor,
-                            selected
-                                ? new Color(0f, 0f, 0f, 0.78f)
-                                : new Color(0f, 0f, 0f, 0.38f),
-                            8f);
-                        if (selected)
-                            DrawSolidRect(new Rect(rect.x + 8f, rect.y + 8f, 8f, 8f), new Color(0.02f, 0.025f, 0.035f, 0.96f));
+                        var ink = fill.grayscale > .6f ? SettingsUiTheme.Colors.WindowSurface : Color.white;
+                        MenuGlyph(MenuIcon.Check, new Rect(dot.center.x - 7f, dot.center.y - 7f, 14f, 14f), ink);
                     }
-
-                    if (GUI.Button(rect, GUIContent.none, GUIStyle.none))
-                    {
-                        Plugin.UiInterfaceTint.Value = preset;
-                        CloseColorPicker();
-                    }
-
-                    if (i < InterfaceTintPresets.Length - 1)
-                        GUILayout.Space(5f);
                 }
-                GUILayout.FlexibleSpace();
+                if (GUI.Button(target, GUIContent.none, GUIStyle.none))
+                {
+                    Plugin.UiInterfaceTint.Value = preset;
+                    CloseColorPicker();
+                }
             }
-            finally
-            {
-                GUILayout.EndHorizontal();
-            }
-
-            GUILayout.Space(7f);
-            DrawCompactColorControl(Plugin.UiInterfaceTint);
+            float label = Mathf.Min(112f, width - 147f);
+            DrawFittedMenuLabel(new Rect(x, card.y + 65f, label - 6f, 32f),
+                MenuLabel("Base tint", "ベースカラー"), _dropdownValueStyle);
+            DrawColorFieldAt(new Rect(x + label, card.y + 65f, width - label, 32f), Plugin.UiInterfaceTint);
         }
 
         private static void ResetInterfaceAppearanceAndLayout()
@@ -544,6 +441,8 @@ namespace Dizzlow.ImpactCue
                 Plugin.UiInterfaceTint.Value = DefaultInterfaceTint;
             if (Plugin.UiFontScale != null)
                 Plugin.UiFontScale.Value = 1.00f;
+            if (Plugin.UiReduceMotion != null)
+                Plugin.UiReduceMotion.Value = false;
             if (Plugin.UiFontName != null)
                 Plugin.UiFontName.Value = DefaultUiFontName;
 
@@ -572,20 +471,26 @@ namespace Dizzlow.ImpactCue
             return new Color(r, g, b, resolvedAlpha);
         }
 
+        private static bool IsDefaultInterfaceTint(Color source) =>
+            Mathf.Abs(source.r - DefaultInterfaceTint.r) < 0.025f &&
+            Mathf.Abs(source.g - DefaultInterfaceTint.g) < 0.025f &&
+            Mathf.Abs(source.b - DefaultInterfaceTint.b) < 0.025f;
+
         private static Color ResolveInterfaceAccentFromTint(Color source, float alpha)
         {
-
-            if (Mathf.Abs(source.r - DefaultInterfaceTint.r) < 0.025f &&
-                Mathf.Abs(source.g - DefaultInterfaceTint.g) < 0.025f &&
-                Mathf.Abs(source.b - DefaultInterfaceTint.b) < 0.025f)
-                return new Color(1f, 0.57f, 0.16f, Mathf.Clamp01(alpha));
+            if (IsDefaultInterfaceTint(source))
+            {
+                var fallback = SettingsUiTheme.Colors.DefaultAccent;
+                fallback.a = Mathf.Clamp01(alpha);
+                return fallback;
+            }
 
             float h;
             float saturation;
             float value;
             Color.RGBToHSV(source, out h, out saturation, out value);
             if (saturation < 0.10f)
-                return new Color(1f, 0.57f, 0.16f, Mathf.Clamp01(alpha));
+                return new Color(.922f, .933f, .953f, Mathf.Clamp01(alpha));
 
             var accent = Color.HSVToRGB(h, Mathf.Clamp(saturation, 0.58f, 0.90f), 0.96f);
             accent.a = Mathf.Clamp01(alpha);
@@ -782,8 +687,13 @@ namespace Dizzlow.ImpactCue
                 RefreshInterfaceThemeTextures();
                 if (_titleStyle != null)
                     _titleStyle.normal.textColor = GetInterfaceAccentColor();
-                if (_gameButtonHintStyle != null)
-                    _gameButtonHintStyle.normal.textColor = GetInterfaceAccentColor(0.82f);
+                if (_menuSkin != null && _scrollPressed != null)
+                {
+                    var oldThumb = _scrollPressed;
+                    _scrollPressed = MakeRoundedTex(GetInterfaceAccentColor(), 4);
+                    _menuSkin.verticalScrollbarThumb.active.background = _scrollPressed;
+                    UnityEngine.Object.Destroy(oldThumb);
+                }
                 if (_settingMenuButtonStyle != null)
                     _settingMenuButtonStyle.active.textColor = GetInterfaceAccentColor();
                 _appliedUiInterfaceTint = interfaceTint;
@@ -828,36 +738,42 @@ namespace Dizzlow.ImpactCue
                 }
             }
 
-            ApplyFontToStyle(_titleStyle, 20, scale, 27);
-            ApplyFontToStyle(_subtitleStyle, 12, scale, 17);
-            ApplyFontToStyle(_sectionCaptionStyle, 12, scale, 17);
-            ApplyFontToStyle(_categoryButtonStyle, 14, scale, 20);
-            ApplyFontToStyle(_categorySelectedStyle, 14, scale, 20);
-            ApplyFontToStyle(_settingNameStyle, 14, scale, 20);
-            ApplyFontToStyle(_descriptionStyle, 12, scale, 17);
-            ApplyFontToStyle(_smallStyle, 12, scale, 17);
-            ApplyFontToStyle(_valueLabelStyle, 14, scale, 20);
-            ApplyFontToStyle(_footerHintStyle, 12, scale, 17);
-            ApplyFontToStyle(_buttonStyle, 13, scale, 18);
-            ApplyFontToStyle(_buttonDangerStyle, 13, scale, 18);
-            ApplyFontToStyle(_miniButtonStyle, 12, scale, 17);
-            ApplyFontToStyle(_selectedValueButtonStyle, 13, scale, 18);
-            ApplyFontToStyle(_searchFieldStyle, 13, scale, 18);
-            ApplyFontToStyle(_textFieldStyle, 13, scale, 18);
-            ApplyFontToStyle(_sliderNumericFieldStyle, 12, scale, 17);
-            ApplyFontToStyle(_closeButtonStyle, 16, scale, 22);
-            ApplyFontToStyle(_boxlessLabelStyle, 12, scale, 17);
-            ApplyFontToStyle(_advancedBadgeStyle, 11, scale, 15);
-            ApplyFontToStyle(_arrowButtonStyle, 18, scale, 24);
-            ApplyFontToStyle(_gameButtonTextStyle, 13, scale, 18);
-            ApplyFontToStyle(_gameButtonHintStyle, 11, scale, 15);
-            ApplyFontToStyle(_tabTextStyle, 13, scale, 18);
-            ApplyFontToStyle(_tabCenteredTextStyle, 13, scale, 18);
-            ApplyFontToStyle(_searchSuggestionTitleStyle, 13, scale, 18);
-            ApplyFontToStyle(_searchSuggestionDetailStyle, 11, scale, 16);
+            ApplyFontToStyle(_titleStyle, 19, scale, 23);
+            ApplyFontToStyle(_hudHeadingStyle, 15, scale, 18);
+            _measuredPartStyle = null;
+            _tacticalHudPreviewTextStyle = null;
+            ApplyFontToStyle(_subtitleStyle, 12, scale, 15);
+            ApplyFontToStyle(_sectionCaptionStyle, 12, scale, 15);
+            ApplyFontToStyle(_categoryButtonStyle, 14, scale, 17);
+            ApplyFontToStyle(_categorySelectedStyle, 14, scale, 17);
+            ApplyFontToStyle(_settingNameStyle, 14, scale, 18);
+            ApplyFontToStyle(_descriptionStyle, 12, scale, 16);
+            ApplyFontToStyle(_smallStyle, 12, scale, 16);
+            ApplyFontToStyle(_valueLabelStyle, 13, scale, 17);
+            ApplyFontToStyle(_dropdownValueStyle, 13, scale, 17);
+            ApplyFontToStyle(_footerHintStyle, 12, scale, 16);
+            ApplyFontToStyle(_buttonStyle, 13, scale, 17);
+            ApplyFontToStyle(_buttonDangerStyle, 13, scale, 17);
+            ApplyFontToStyle(_miniButtonStyle, 12, scale, 16);
+            ApplyFontToStyle(_selectedValueButtonStyle, 13, scale, 17);
+            ApplyFontToStyle(_searchFieldStyle, 13, scale, 17);
+            ApplyFontToStyle(_textFieldStyle, 13, scale, 17);
+            ApplyFontToStyle(_sliderNumericFieldStyle, 13, scale, 16);
+            ApplyFontToStyle(_boxlessLabelStyle, 12, scale, 16);
+            ApplyFontToStyle(_advancedBadgeStyle, 11, scale, 14);
+            ApplyFontToStyle(_arrowButtonStyle, 15, scale, 18);
+            ApplyFontToStyle(_gameButtonTextStyle, 13, scale, 16);
+            ApplyFontToStyle(_contextMenuItemStyle, 13, scale, 17);
+            ApplyFontToStyle(_contextMenuDangerStyle, 13, scale, 17);
+            ApplyFontToStyle(_headerActionTextStyle, 12, scale, 15);
+            ApplyFontToStyle(_tabTextStyle, 13, scale, 16);
+            ApplyFontToStyle(_tabCenteredTextStyle, 13, scale, 16);
+            ApplyFontToStyle(_searchSuggestionTitleStyle, 13, scale, 17);
+            ApplyFontToStyle(_searchSuggestionDetailStyle, 12, scale, 16);
 
             if (_titleStyle != null) _titleStyle.fontStyle = FontStyle.Bold;
-            if (_settingNameStyle != null) _settingNameStyle.fontStyle = FontStyle.Bold;
+            if (_settingNameStyle != null) _settingNameStyle.fontStyle = FontStyle.Normal;
+            _profileSource = null;
             if (_categorySelectedStyle != null) _categorySelectedStyle.fontStyle = FontStyle.Bold;
             if (_sectionCaptionStyle != null) _sectionCaptionStyle.fontStyle = FontStyle.Bold;
 
@@ -877,7 +793,7 @@ namespace Dizzlow.ImpactCue
                 return;
 
             style.font = _customUiFont;
-            style.fontSize = Mathf.Clamp(Mathf.RoundToInt(baseSize * scale), 9, maxSize);
+            style.fontSize = Mathf.Clamp(Mathf.RoundToInt(baseSize * scale), 11, maxSize);
         }
 
         private static void ReleaseCustomUiFont()

@@ -120,7 +120,6 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-
         private static string GetStaminaHudLabel()
         {
             var language = LocalizationManager.ActiveLanguageCode ?? string.Empty;

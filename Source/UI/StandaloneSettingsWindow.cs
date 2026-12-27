@@ -1,3 +1,4 @@
+using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,6 +10,12 @@ namespace Dizzlow.ImpactCue
 {
     internal static partial class StandaloneSettingsWindow
     {
+        private static GUI.WindowFunction DrawColorPickerWindowCallback;
+        private static GUI.WindowFunction DrawSelectionPopupWindowCallback;
+        private static GUI.WindowFunction DrawSettingContextWindowCallback;
+        private static GUI.WindowFunction DrawWindowCallback;
+        private static GUI.WindowFunction DrawPreviewOverlayWindowCallback;
+        private static GUI.WindowFunction DrawHudEditorWindowCallback;
         private sealed class SettingView
         {
             internal ConfigEntryBase Entry;
@@ -22,7 +29,6 @@ namespace Dizzlow.ImpactCue
             internal string Description;
             internal string SearchHeading;
             internal int Order;
-            internal bool Advanced;
             internal bool Beta;
             internal Action<ConfigEntryBase> CustomDrawer;
         }
@@ -40,6 +46,7 @@ namespace Dizzlow.ImpactCue
         {
             internal string Label;
             internal string Detail;
+            internal int HudPreset = -1;
             internal SettingsMajorCategoryId MajorCategoryId;
             internal string CategoryId;
             internal ConfigEntryBase Entry;
@@ -53,12 +60,12 @@ namespace Dizzlow.ImpactCue
         private const int PreviewOverlayWindowId = 17178;
         private const int SettingContextWindowId = 17179;
         private const int SelectionPopupWindowId = 17180;
-        private const float HeaderHeight = 72f;
-        private const float FooterHeight = 42f;
+        private const float HeaderHeight = 62f;
+        private const float FooterHeight = 52f;
         private const float OuterPadding = 16f;
         private const float DefaultSidebarWidth = 202f;
-        private const float CategoryButtonHeight = 40f;
-        private const float SearchHeight = 34f;
+        private const float CategoryButtonHeight = 38f;
+        private const float SearchHeight = 32f;
         private const float DefaultControlColumnWidth = 316f;
 
         private static readonly List<SettingView> Settings = new List<SettingView>(256);
@@ -71,13 +78,6 @@ namespace Dizzlow.ImpactCue
         private static readonly Dictionary<string, float> ButtonSelectionAnimations = new Dictionary<string, float>(StringComparer.Ordinal);
         private static readonly Dictionary<int, GUIStyle> _roundedFillStyles = new Dictionary<int, GUIStyle>();
         private static readonly Dictionary<int, Texture2D> _roundedFillTextures = new Dictionary<int, Texture2D>();
-        private static Texture2D _navGeneralIconTexture;
-        private static Texture2D _navCombatIconTexture;
-        private static Texture2D _navKillFeedIconTexture;
-        private static Texture2D _navAudioIconTexture;
-        private static Texture2D _navTacticalHudIconTexture;
-        private static Texture2D _navAdvancedIconTexture;
-        private static bool _navIconLoadAttempted;
         private static Texture2D _actionMoreIconTexture;
         private static Texture2D _actionPlayIconTexture;
         private static Texture2D _actionSearchIconTexture;
@@ -161,7 +161,6 @@ namespace Dizzlow.ImpactCue
         private static readonly SelectionValueFormatter EnumSelectionFormatter = FormatEnumSelectionValue;
         private static readonly SelectionValueFormatter StringSelectionFormatter = FormatStringSelectionDisplay;
         private static readonly SelectionValueFormatter CrosshairSelectionFormatter = FormatCrosshairSelectionValue;
-        private static bool _subCategoryBarCollapsed;
         private static bool _open;
         private static bool _layoutDirty = true;
         private static bool _resetSectionArmed;
@@ -232,8 +231,6 @@ namespace Dizzlow.ImpactCue
         private static Texture2D _texCardSurface;
         private static Texture2D _texControlSurface;
         private static Texture2D _texControlHover;
-        private static Texture2D _impactCueHeaderTexture;
-        private static bool _impactCueHeaderLoadAttempted;
 
         private static GUIStyle _titleStyle;
         private static GUIStyle _subtitleStyle;
@@ -252,7 +249,6 @@ namespace Dizzlow.ImpactCue
         private static GUIStyle _searchFieldStyle;
         private static GUIStyle _textFieldStyle;
         private static GUIStyle _sliderNumericFieldStyle;
-        private static GUIStyle _closeButtonStyle;
         private static GUIStyle _boxlessLabelStyle;
         private static GUIStyle _advancedBadgeStyle;
         private static GUIStyle _cardStyle;
@@ -263,7 +259,6 @@ namespace Dizzlow.ImpactCue
         private static GUIStyle _searchSuggestionTitleStyle;
         private static GUIStyle _searchSuggestionDetailStyle;
         private static GUIStyle _gameButtonTextStyle;
-        private static GUIStyle _gameButtonHintStyle;
         private static GUIStyle _tabTextStyle;
         private static GUIStyle _tabCenteredTextStyle;
         private static GUIStyle _dropdownValueStyle;
@@ -343,6 +338,8 @@ namespace Dizzlow.ImpactCue
         {
             CloseHudEditorPanel();
             Open();
+            _directSearchEntry = null;
+            _keyboardSelectedEntry = _pendingSearchFocusEntry = null;
             _search = search ?? string.Empty;
             _searchSuggestionsDirty = true;
             _searchResultsDirty = true;
@@ -358,11 +355,13 @@ namespace Dizzlow.ImpactCue
             if (_layoutDirty)
                 RebuildLayout();
 
+            _directSearchEntry = _pendingSearchFocusEntry = null;
             _search = string.Empty;
             _searchSuggestionsDirty = true;
             _searchResultsDirty = true;
             _searchSuggestionSelectedIndex = 0;
             _keyboardSelectedEntry = null;
+            majorCategory = MenuSections.Route(majorCategory, subcategoryId);
             _selectedMajorCategory = majorCategory;
             subcategoryId = majorCategory == SettingsMajorCategoryId.TacticalHud
                 ? NormalizeTacticalHudSubcategory(subcategoryId)
@@ -384,6 +383,7 @@ namespace Dizzlow.ImpactCue
             if (_open)
                 Close();
 
+            Plugin.Instance?.OpenConfigEditor();
             _hudEditorSearch = search.Trim();
             _hudEditorOpen = true;
             _hudEditorScroll = Vector2.zero;
@@ -410,7 +410,7 @@ namespace Dizzlow.ImpactCue
             CloseSettingContextMenu();
             ResetTransientPointerInteractionState();
             ReleaseUiInputOwnership();
-            try { Plugin.SaveConfig(); } catch { }
+            Plugin.Instance?.CloseConfigEditor();
             HudEditInputBlocker.RefreshCursorState();
             ScheduleTransientCacheRelease();
         }
@@ -451,7 +451,6 @@ namespace Dizzlow.ImpactCue
             CloseSelectionPopup();
             CloseColorPicker();
             CloseSettingContextMenu();
-            CloseWhatsNew();
             CloseInterfacePreferences();
             ResetTransientPointerInteractionState();
             ReleaseUiInputOwnership();
@@ -462,13 +461,16 @@ namespace Dizzlow.ImpactCue
             ReleaseStyleResources();
             _lastInterfacePreferenceFrame = -1;
 
+            Plugin.Instance?.CloseConfigEditor();
             _open = false;
             _hudEditorOpen = false;
             _keyCaptureEntry = null;
             _keyCaptureScreenRectValid = false;
             _keyCapturePaintFrame = -1;
             _keyboardSelectedEntry = null;
-            _pendingSearchFocusEntry = null;
+            _pendingSearchFocusEntry = _directSearchEntry = null;
+            _nextHudPage = null;
+            _sampleLowAmmo = false;
             _search = string.Empty;
             _hudEditorSearch = string.Empty;
             _searchBarRectValid = false;
@@ -534,6 +536,11 @@ namespace Dizzlow.ImpactCue
             var hotkey = Plugin.StandaloneSettingsHotkey != null
                 ? Plugin.StandaloneSettingsHotkey.Value
                 : KeyCode.F10;
+            if (Input.GetKeyDown(KeyCode.F10) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+            {
+                if (!_open) Open();
+                return;
+            }
             if (hotkey == KeyCode.None)
                 return;
 
@@ -559,6 +566,12 @@ namespace Dizzlow.ImpactCue
             var hotkey = Plugin.StandaloneSettingsHotkey != null
                 ? Plugin.StandaloneSettingsHotkey.Value
                 : KeyCode.F10;
+            if (currentEvent.control && currentEvent.keyCode == KeyCode.F10)
+            {
+                if (!_open) Open();
+                currentEvent.Use();
+                return;
+            }
             if (hotkey == KeyCode.None || currentEvent.keyCode != hotkey)
                 return;
 
@@ -566,11 +579,14 @@ namespace Dizzlow.ImpactCue
             currentEvent.Use();
         }
 
+        private static float _lastToggleTime = -10f;
+
         private static void ToggleFromHotkey()
         {
-            if (_lastSettingsHotkeyFrame == Time.frameCount)
+            if (_lastSettingsHotkeyFrame == Time.frameCount || Time.unscaledTime - _lastToggleTime < 0.16f)
                 return;
             _lastSettingsHotkeyFrame = Time.frameCount;
+            _lastToggleTime = Time.unscaledTime;
 
             if (_open)
                 Close();
@@ -581,8 +597,45 @@ namespace Dizzlow.ImpactCue
             }
         }
 
+        internal static bool Previewing { get; private set; }
+
+        private static float _nextWindowWarning;
+
+        private static void ReportWindowFailure(Exception error)
+        {
+            if (Time.unscaledTime < _nextWindowWarning) return;
+            _nextWindowWarning = Time.unscaledTime + 15f;
+            Plugin.Log?.LogError("Settings: " + error);
+        }
+
         internal static void Draw()
         {
+            if (_open && Event.current.type == EventType.Layout && _nextMenuHit != MenuAction.None)
+                ApplyMenuAction();
+            if (_open && _keyCaptureEntry == null && Event.current.type == EventType.KeyDown &&
+                ((!_profilesOpen && !_interfacePreferencesOpen && !HasOpenColorPicker &&
+                  !HasOpenSettingContextMenu && !HasOpenSelectionPopup && Event.current.keyCode == KeyCode.F8)
+                 || (Previewing && Event.current.keyCode == KeyCode.Escape)))
+            {
+                EnsureStyles();
+                Previewing = !Previewing;
+                GUI.FocusControl(null);
+                Event.current.Use();
+            }
+            if (_open && Previewing)
+            {
+                var depth = GUI.depth;
+                try
+                {
+                    GUI.depth = -1200;
+                    var rect = new Rect(Screen.width * .5f - 126f, 24f, 252f, 38f);
+                    DrawRoundedPanelApprox(rect, SettingsUiTheme.Colors.WindowSurface, GetInterfaceAccentColor(.75f), 6f);
+                    if (GUI.Button(rect, LocalizationManager.GetUiText("preview.return", "Back to settings    F8  /  Esc"), _headerActionTextStyle))
+                        Previewing = false;
+                }
+                finally { GUI.depth = depth; }
+                return;
+            }
             if (!_open && !_hudEditorOpen)
                 return;
 
@@ -611,8 +664,10 @@ namespace Dizzlow.ImpactCue
             var previousBackgroundColor = GUI.backgroundColor;
             var previousContentColor = GUI.contentColor;
             var previousMatrix = GUI.matrix;
+            var originalSkin = GUI.skin;
             try
             {
+                if (_menuSkin != null) GUI.skin = _menuSkin;
                 HandleColorPickerOutsideClick();
                 HandleSettingContextOutsideClick();
                 HandleSelectionPopupOutsideClick();
@@ -637,12 +692,11 @@ namespace Dizzlow.ImpactCue
                     var returned = beforeWindow;
                     try
                     {
-                        returned = GUI.Window(WindowId, _windowRect, DrawWindow, GUIContent.none, GUIStyle.none);
+                        returned = GUI.Window(WindowId, _windowRect, (DrawWindowCallback ??= (System.Action<int>)DrawWindow), GUIContent.none, GUIStyle.none);
                     }
                     catch (Exception ex)
                     {
-                        if (Plugin.IsDebugLoggingEnabled)
-                            Plugin.Debug("Standalone settings window render failed: " + ex.GetType().Name + ": " + ex.Message);
+                        ReportWindowFailure(ex);
                     }
                     finally
                     {
@@ -671,7 +725,7 @@ namespace Dizzlow.ImpactCue
                         GUI.Window(
                             PreviewOverlayWindowId,
                             new Rect(0f, 0f, Screen.width, Screen.height),
-                            DrawPreviewOverlayWindow,
+                            (DrawPreviewOverlayWindowCallback ??= (System.Action<int>)DrawPreviewOverlayWindow),
                             GUIContent.none,
                             GUIStyle.none);
                         GUI.BringWindowToFront(PreviewOverlayWindowId);
@@ -756,13 +810,12 @@ namespace Dizzlow.ImpactCue
                         returnedHud = GUI.Window(
                             HudEditorWindowId,
                             _hudEditorRect,
-                            DrawHudEditorWindow,
+                            (DrawHudEditorWindowCallback ??= (System.Action<int>)DrawHudEditorWindow),
                             GUIContent.none);
                     }
                     catch (Exception ex)
                     {
-                        if (Plugin.IsDebugLoggingEnabled)
-                            Plugin.Debug("HUD editor settings window failed: " + ex.GetType().Name + ": " + ex.Message);
+                        ReportWindowFailure(ex);
                     }
                     finally
                     {
@@ -780,6 +833,7 @@ namespace Dizzlow.ImpactCue
             }
             finally
             {
+                if (GUI.skin != originalSkin) GUI.skin = originalSkin;
                 GUI.enabled = previousEnabled;
                 GUI.color = previousColor;
                 GUI.backgroundColor = previousBackgroundColor;
@@ -811,7 +865,6 @@ namespace Dizzlow.ImpactCue
                 var height = Mathf.Min(250f, Screen.height - 100f);
                 var card = new Rect((Screen.width - width) * 0.5f, Mathf.Max(72f, (Screen.height - height) * 0.32f), width, height);
                 DrawRoundedPanelApprox(card, new Color(0.030f, 0.034f, 0.043f, 0.995f), new Color(1f, 1f, 1f, 0.055f), 12f);
-                DrawSolidRect(new Rect(card.x + 14f, card.y + 1f, card.width - 28f, 2f), GetInterfaceAccentColor(0.82f));
                 GUI.Label(new Rect(card.x + 18f, card.y + 12f, card.width - 70f, 24f),
                     killEffectActive
                         ? LocalizationManager.GetUiText("preview.kill_effect", "KILL EFFECT PREVIEW")
@@ -882,6 +935,22 @@ namespace Dizzlow.ImpactCue
             if (currentEvent == null || currentEvent.type != EventType.KeyDown)
                 return;
 
+            if (HudGalleryOpen)
+            {
+                HandleHudGalleryKeys(currentEvent);
+                return;
+            }
+
+            if (_profilesOpen)
+            {
+                if (currentEvent.keyCode == KeyCode.Escape)
+                {
+                    CloseProfiles();
+                    currentEvent.Use();
+                }
+                return;
+            }
+
             if (HasOpenColorPicker && currentEvent.keyCode == KeyCode.Escape)
             {
                 CloseColorPicker();
@@ -932,24 +1001,19 @@ namespace Dizzlow.ImpactCue
             if (_activeNumericEditEntry != null)
                 return;
 
-            if (_open && currentEvent.keyCode == KeyCode.Escape &&
-                string.Equals(GUI.GetNameOfFocusedControl(), "ImpactCueSearch", StringComparison.Ordinal) &&
+            if (_open && !_interfacePreferencesOpen && currentEvent.keyCode == KeyCode.Escape &&
+                (_directSearchEntry != null || string.Equals(GUI.GetNameOfFocusedControl(), "ImpactCueSearch", StringComparison.Ordinal)) &&
                 !string.IsNullOrWhiteSpace(_search))
             {
-                _search = string.Empty;
-                _searchSuggestionsDirty = true;
-                _searchResultsDirty = true;
-                _searchSuggestionSelectedIndex = 0;
-                _settingsScroll = Vector2.zero;
-                GUI.FocusControl(null);
+                ClearSearch(false);
                 currentEvent.Use();
                 return;
             }
 
             if (_open && currentEvent.keyCode == KeyCode.Escape)
             {
-                if (_whatsNewOpen)
-                    CloseWhatsNew();
+                if (_interfacePreferencesOpen && _fontPickerOpen)
+                    SetFontPicker(false);
                 else if (_interfacePreferencesOpen)
                     CloseInterfacePreferences();
                 else
@@ -961,8 +1025,7 @@ namespace Dizzlow.ImpactCue
             if (!_open)
                 return;
 
-            if (_whatsNewOpen ||
-                _interfacePreferencesOpen ||
+            if (_interfacePreferencesOpen ||
                 HasOpenColorPicker ||
                 HasOpenSettingContextMenu ||
                 HasOpenSelectionPopup)
@@ -979,6 +1042,15 @@ namespace Dizzlow.ImpactCue
             var focused = GUI.GetNameOfFocusedControl();
             if (focused == "ImpactCueSearch")
                 return;
+
+            if (_selectedMajorCategory == SettingsMajorCategoryId.TacticalHud && _selectedCategory == "hud_general" &&
+                string.IsNullOrWhiteSpace(_search) && _keyboardSelectedEntry == null &&
+                (currentEvent.keyCode == KeyCode.Return || currentEvent.keyCode == KeyCode.KeypadEnter))
+            {
+                OpenHudGallery((int)Plugin.PlayerStatusHudPreset.Value);
+                currentEvent.Use();
+                return;
+            }
 
             switch (currentEvent.keyCode)
             {
@@ -1034,14 +1106,9 @@ namespace Dizzlow.ImpactCue
                 return;
             }
 
-            for (var i = 0; i < Settings.Count; i++)
-            {
-                var view = Settings[i];
-                if (view.MajorCategoryId != _selectedMajorCategory ||
-                    !string.Equals(view.SubcategoryId, _selectedCategory, StringComparison.Ordinal))
-                    continue;
-                KeyboardVisibleSettings.Add(view);
-            }
+            BuildResponsiveSettingsBuffer();
+            foreach (var section in VisibleSections)
+                if (section.IsOpen) KeyboardVisibleSettings.AddRange(section.Items);
         }
 
         private static void MoveKeyboardSelection(int delta)
@@ -1069,6 +1136,7 @@ namespace Dizzlow.ImpactCue
                 index = (index + delta + KeyboardVisibleSettings.Count) % KeyboardVisibleSettings.Count;
 
             _keyboardSelectedEntry = KeyboardVisibleSettings[index].Entry;
+            _pendingSearchFocusEntry = _keyboardSelectedEntry;
         }
 
         private static void NudgeKeyboardSelection(int direction)
@@ -1080,6 +1148,11 @@ namespace Dizzlow.ImpactCue
             }
 
             var entry = _keyboardSelectedEntry;
+            if (ReferenceEquals(entry, Plugin.PlayerStatusHudPreset))
+            {
+                OpenHudGallery(((int)Plugin.PlayerStatusHudPreset.Value + direction + HudPresets.Length) % HudPresets.Length);
+                return;
+            }
             var type = entry.SettingType;
 
             if (type == typeof(bool))
@@ -1153,6 +1226,11 @@ namespace Dizzlow.ImpactCue
                 return;
             }
 
+            if (ReferenceEquals(_keyboardSelectedEntry, Plugin.PlayerStatusHudPreset))
+            {
+                OpenHudGallery((int)Plugin.PlayerStatusHudPreset.Value);
+                return;
+            }
             var type = _keyboardSelectedEntry.SettingType;
             if (type == typeof(KeyCode))
             {
@@ -1169,7 +1247,10 @@ namespace Dizzlow.ImpactCue
                 return;
 
             CloseHudEditorPanel();
+            Plugin.Instance?.OpenConfigEditor();
             _open = true;
+            _classicOpenedAt = Time.unscaledTime;
+            _pendingHudDetails = false;
             _layoutDirty = true;
             _settingsScroll = Vector2.zero;
             SettingsUiDiagnostics.ResetSession();
@@ -1179,6 +1260,10 @@ namespace Dizzlow.ImpactCue
 
         private static void Close()
         {
+            _nextMenuHit = default;
+            Previewing = false;
+            _tacticalHudCandidate = -1;
+            _profilesOpen = false;
             if (!_open)
                 return;
 
@@ -1196,18 +1281,19 @@ namespace Dizzlow.ImpactCue
             _settingsVisualPreviewStartedAt = 0f;
             _killEffectPreviewStartedAt = 0f;
             _searchBarRectValid = false;
-            _pendingSearchFocusEntry = null;
+            _pendingSearchFocusEntry = _directSearchEntry = null;
+            _sampleLowAmmo = false;
+            _nextHudPage = null;
             _searchSuggestionSelectedIndex = 0;
             _focusSearchRequested = false;
             SearchSuggestions.Clear();
             SearchSuggestionKeys.Clear();
             CloseColorPicker();
             CloseSettingContextMenu();
-            CloseWhatsNew();
             CloseInterfacePreferences();
             ResetTransientPointerInteractionState();
             ReleaseUiInputOwnership();
-            try { Plugin.SaveConfig(); } catch { }
+            Plugin.Instance?.CloseConfigEditor();
             RestoreCursor();
             ScheduleTransientCacheRelease();
         }
@@ -1244,82 +1330,73 @@ namespace Dizzlow.ImpactCue
 
         private static void DrawBackdrop()
         {
-
             var overlayRect = new Rect(0f, 0f, Screen.width, Screen.height);
             DrawSolidRect(overlayRect, GetInterfaceTintColor(0.14f, 0.56f));
-
-            DrawSolidRect(
-                new Rect(0f, 0f, Screen.width * 0.34f, Screen.height),
-                GetInterfaceTintColor(0.08f, 0.22f));
-            DrawSolidRect(
-                new Rect(Screen.width * 0.66f, 0f, Screen.width * 0.34f, Screen.height),
-                GetInterfaceTintColor(0.24f, 0.08f));
 
         }
 
         private static void DrawWindow(int id)
         {
+            var previous = GUI.matrix;
+            var progress = MotionProgress(_classicOpenedAt, .23f);
+            var entering = Event.current.type == EventType.Repaint && progress < 1f;
+            try
+            {
+                if (entering)
+                {
+                    var s = .98f + .02f * progress;
+                    GUIUtility.ScaleAroundPivot(new Vector2(s, s), _windowRect.size * .5f);
+                }
+                DrawClassicWindow();
+                if (entering)
+                    DrawRoundedFillApprox(new Rect(0f, 0f, _windowRect.width, _windowRect.height),
+                        new Color(.043f, .051f, .063f, .68f * (1f - progress)), 14f);
+            }
+            finally { if (entering) GUI.matrix = previous; }
+        }
+
+        private static void DrawClassicWindow()
+        {
             var fullRect = new Rect(0f, 0f, _windowRect.width, _windowRect.height);
             DrawMainWindowFrame(fullRect);
 
-            var headerRect = new Rect(0f, 0f, _windowRect.width, HeaderHeight);
-            DrawHeader(headerRect);
-            HandleSearchSuggestionInput();
-            HandleMainWindowInteraction(fullRect);
+            var overlayEnabled = GUI.enabled;
+            if (_profilesOpen) GUI.enabled = false;
+            if (!_profilesOpen && !_interfacePreferencesOpen && Event.current.type == EventType.KeyDown)
+                HandleSearchSuggestionInput();
+            DrawHeader(new Rect(0f, 0f, fullRect.width, HeaderHeight));
+            if (!_profilesOpen && !HasOpenSelectionPopup)
+            {
+                if (Event.current.type != EventType.KeyDown) HandleSearchSuggestionInput();
+                HandleMainWindowInteraction(fullRect);
+            }
 
-            var whatsNewOpen = _whatsNewOpen;
             var preferencesOpen = _interfacePreferencesOpen;
-            var modalOpen = whatsNewOpen || preferencesOpen;
             var bodyEnabled = GUI.enabled;
-            if (modalOpen)
+            if (preferencesOpen)
                 GUI.enabled = false;
 
-            var bodyTop = HeaderHeight + 10f;
+            var bodyTop = HeaderHeight + 6f;
             var bodyBottom = _windowRect.height - FooterHeight;
             var bodyHeight = Mathf.Max(1f, bodyBottom - bodyTop);
 
             DrawDockedSettingsBody(fullRect, bodyTop, bodyHeight);
 
-            var footerRect = new Rect(
-                OuterPadding,
-                _windowRect.height - FooterHeight + 4f,
-                _windowRect.width - OuterPadding * 2f,
-                FooterHeight - 10f);
-            DrawFooterPanel(footerRect);
-            GUILayout.BeginArea(footerRect);
-            try
-            {
-                DrawFooter();
-            }
-            finally
-            {
-                GUILayout.EndArea();
-            }
+            DrawFooter(new Rect(OuterPadding, _windowRect.height - FooterHeight + 9f,
+                _windowRect.width - OuterPadding * 2f, 32f));
 
             DrawSearchSuggestionsOverlay();
-            DrawModifiedTooltipOverlay(fullRect);
+            if (!HasOpenSelectionPopup && !HasOpenColorPicker && !HasOpenSettingContextMenu &&
+                !_profilesOpen && !preferencesOpen && !SearchSuggestionsVisible())
+                DrawModifiedTooltipOverlay(fullRect);
+            if (HudGalleryOpen && Event.current.type == EventType.Repaint)
+                DrawRoundedFillApprox(fullRect, new Color(.012f, .016f, .024f, .6f), 14f);
 
             GUI.enabled = bodyEnabled;
-            if (whatsNewOpen)
+            if (_profilesOpen)
             {
-                DrawSolidRect(
-                    new Rect(0f, HeaderHeight - 1f, fullRect.width, fullRect.height - HeaderHeight + 1f),
-                    new Color(0f, 0f, 0f, 0.10f));
-                GUI.enabled = bodyEnabled;
-                try
-                {
-                    DrawWhatsNewPopover(fullRect);
-                }
-                catch (Exception ex)
-                {
-                    _whatsNewOpen = false;
-                    if (Plugin.IsDebugLoggingEnabled)
-                        Plugin.Debug("What's New render failed: " + ex.GetType().Name + ": " + ex.Message);
-                }
-                finally
-                {
-                    GUI.enabled = bodyEnabled;
-                }
+                GUI.enabled = overlayEnabled;
+                DrawProfiles(fullRect);
             }
             else if (preferencesOpen)
             {
@@ -1370,24 +1447,17 @@ namespace Dizzlow.ImpactCue
         {
             BuildHudEditorVisibleSettings();
             var full = new Rect(0f, 0f, _hudEditorRect.width, _hudEditorRect.height);
-            DrawSolidRect(full, SettingsUiTheme.Colors.WindowSurface);
-            DrawSolidRect(new Rect(0f, 0f, full.width, 1f), new Color(1f, 0.53f, 0.12f, 0.75f));
-
-            GUI.Label(new Rect(18f, 12f, full.width - 76f, 26f), LocalizationManager.GetUiText("hud_editor.title", "HUD EDIT  ·  LIVE SETTINGS"), _sectionCaptionStyle);
-            GUI.Label(
-                new Rect(18f, 36f, full.width - 76f, 22f),
-                ResolveHudEditorTitle(),
-                _subtitleStyle);
-
-            if (DrawCloseButton(new Rect(full.width - 44f, 12f, 28f, 28f)))
+            DrawRoundedFillApprox(full, SettingsUiTheme.Colors.WindowSurface, 12f);
+            MenuGlyph(MenuIcon.Edit, new Rect(18f, 18f, 20f, 20f), GetInterfaceAccentColor());
+            DrawFittedMenuLabel(new Rect(48, 10, full.width - 112, 32), ResolveHudEditorTitle(), _hudHeadingStyle);
+            GUI.Label(new Rect(18, 42, full.width - 38, 22), MenuLabel("Edit HUD", "HUD編集"), _subtitleStyle);
+            if (DrawWindowCloseButton(new Rect(full.width - 48f, 10f, 32f, 32f)))
             {
                 CloseHudEditorPanel();
                 return;
             }
 
-            DrawSolidRect(new Rect(16f, 66f, full.width - 32f, 1f), new Color(1f, 1f, 1f, 0.07f));
-
-            var body = new Rect(16f, 76f, full.width - 32f, Mathf.Max(80f, full.height - 108f));
+            var body = new Rect(16f, 74f, full.width - 32f, Mathf.Max(80f, full.height - 106f));
             GUILayout.BeginArea(body);
             try
             {
@@ -1395,7 +1465,7 @@ namespace Dizzlow.ImpactCue
                 _hudEditorScroll = GUILayout.BeginScrollView(
                     _hudEditorScroll,
                     false,
-                    true,
+                    false,
                     GUIStyle.none,
                     GUI.skin.verticalScrollbar,
                     _scrollViewStyle);
@@ -1444,7 +1514,10 @@ namespace Dizzlow.ImpactCue
 
             HandleHudEditorResize();
             if (!HasOpenColorPicker && !HasOpenSettingContextMenu && !HasOpenSelectionPopup)
+            {
+                DrawModifiedTooltipOverlay(full);
                 GUI.DragWindow(new Rect(0f, 0f, full.width - 54f, 62f));
+            }
         }
 
         private static void DrawHudEditorSetting(SettingView view, float width)
@@ -1455,10 +1528,18 @@ namespace Dizzlow.ImpactCue
             GUILayout.BeginVertical(_settingRowStyle);
             try
             {
-                GUILayout.Space(5f);
+                if (IsSwitchRow(view) && string.IsNullOrEmpty(_hudEditorSearch))
+                {
+                    DrawSwitchRow(view);
+                    return;
+                }
+
+                GUILayout.Space(3f);
                 GUILayout.Label(view.Name, _settingNameStyle);
 
-                if (!string.IsNullOrWhiteSpace(view.Description))
+                if (view.CustomDrawer == null && !view.Beta && string.IsNullOrEmpty(_hudEditorSearch))
+                    SettingHint(view.Description);
+                else if (!string.IsNullOrWhiteSpace(view.Description))
                     GUILayout.Label(view.Description, _descriptionStyle, GUILayout.ExpandWidth(true));
 
                 GUILayout.Space(5f);
@@ -1589,8 +1670,11 @@ namespace Dizzlow.ImpactCue
             EnsureHudEditorRect();
         }
 
+        private static float _settingsPanelWidth;
+
         private static void DrawSettingsContent(float width)
         {
+            _settingsPanelWidth = width;
             GUILayout.Space(6f);
             var globalSearch = !string.IsNullOrWhiteSpace(_search);
 
@@ -1601,7 +1685,7 @@ namespace Dizzlow.ImpactCue
                 _settingsScroll = GUILayout.BeginScrollView(
                     _settingsScroll,
                     false,
-                    true,
+                    false,
                     GUIStyle.none,
                     GUI.skin.verticalScrollbar,
                     _scrollViewStyle);
@@ -1617,29 +1701,24 @@ namespace Dizzlow.ImpactCue
                 return;
             }
             var favoritesPage = !globalSearch && _selectedMajorCategory == SettingsMajorCategoryId.Favorites;
-            if (!globalSearch && !favoritesPage &&
-                (Categories.Count == 0 || !Categories.Contains(_selectedCategory)))
-            {
-                RefreshSubcategories();
-                if (Categories.Count > 0 && !Categories.Contains(_selectedCategory))
-                    _selectedCategory = Categories[0];
-            }
             if (!globalSearch && !favoritesPage)
             {
-                DrawSubcategoryBar(width);
-                GUILayout.Space(10f);
+                if (_selectedMajorCategory == SettingsMajorCategoryId.TacticalHud)
+                    DrawTacticalTabs(width);
+                else if (Categories.Count == 1)
+                {
+                    DrawSettingsSectionHeading(GetCompactSubcategoryLabel(Categories[0]));
+                    GUILayout.Space(8f);
+                }
             }
 
-            DrawSettingsSectionHeading(
-                globalSearch
+            if (globalSearch || favoritesPage)
+            {
+                DrawSettingsSectionHeading(globalSearch
                     ? LocalizationManager.GetUiText("settings.search.results", "SEARCH RESULTS")
-                    : (favoritesPage
-                        ? SettingsMetadataCatalog.GetMajorCategoryLabel(SettingsMajorCategoryId.Favorites)
-                        : (_selectedMajorCategory == SettingsMajorCategoryId.TacticalHud &&
-                           string.Equals(_selectedCategory, "hud_general", StringComparison.Ordinal)
-                            ? SettingsMetadataCatalog.GetMajorCategoryLabel(SettingsMajorCategoryId.TacticalHud).ToUpperInvariant()
-                            : GetFullSubcategoryLabel(_selectedCategory).ToUpperInvariant())));
-            GUILayout.Space(8f);
+                    : SettingsMetadataCatalog.GetMajorCategoryLabel(SettingsMajorCategoryId.Favorites));
+                GUILayout.Space(8f);
+            }
 
             if (!globalSearch && !favoritesPage &&
                 _selectedMajorCategory == SettingsMajorCategoryId.TacticalHud &&
@@ -1657,7 +1736,7 @@ namespace Dizzlow.ImpactCue
                 _settingsScroll = GUILayout.BeginScrollView(
                     _settingsScroll,
                     false,
-                    true,
+                    false,
                     GUIStyle.none,
                     GUI.skin.verticalScrollbar,
                     _scrollViewStyle);
@@ -1677,7 +1756,7 @@ namespace Dizzlow.ImpactCue
             _settingsScroll = GUILayout.BeginScrollView(
                 _settingsScroll,
                 false,
-                true,
+                false,
                 GUIStyle.none,
                 GUI.skin.verticalScrollbar,
                 _scrollViewStyle);
@@ -1730,6 +1809,7 @@ namespace Dizzlow.ImpactCue
             KillEffect,
             FleshHitSound,
             ArmorHitSound,
+            ArmorBreakSound,
             HeadHitSound,
             NormalKillSound,
             HeadshotKillSound,
@@ -1742,7 +1822,7 @@ namespace Dizzlow.ImpactCue
                 return;
 
             var currentEvent = Event.current;
-            if (currentEvent == null || currentEvent.type != EventType.MouseUp || currentEvent.button != 0)
+            if (currentEvent == null || currentEvent.rawType != EventType.MouseUp || currentEvent.button != 0)
                 return;
 
             _activeSliderConfigEntry = null;
@@ -1784,6 +1864,24 @@ namespace Dizzlow.ImpactCue
             float width,
             bool expandWidth)
         {
+            var numericStyle = _sliderNumericFieldStyle ?? _textFieldStyle;
+            var fieldRect = GUILayoutUtility.GetRect(
+                GUIContent.none, numericStyle, GetNumericFieldLayoutOptions(width, expandWidth));
+            if (Event.current == null || Event.current.type != EventType.Repaint)
+                return;
+
+            PaintNumberField(entry, value, fieldRect, numericStyle);
+        }
+
+        private static bool UsesPercentField(ConfigEntryBase entry) =>
+            ReferenceEquals(entry, Plugin.PlayerStatusHudScale) || ReferenceEquals(entry, Plugin.PlayerStatusHudOpacity) ||
+            ReferenceEquals(entry, Plugin.UiFontScale);
+
+        private static string NumberText(ConfigEntryBase entry, float value) =>
+            UsesPercentField(entry) ? ClassicMenuValues.Percent(value) : FormatNumericFloat(value);
+
+        private static void PaintNumberField(ConfigEntryBase entry, double value, Rect fieldRect, GUIStyle style)
+        {
             var key = GetNumericEditKey(entry);
             var active = ReferenceEquals(_activeNumericEditEntry, entry);
             if (!NumericEditBuffers.TryGetValue(key, out var buffer) ||
@@ -1792,18 +1890,12 @@ namespace Dizzlow.ImpactCue
             {
                 buffer = entry.SettingType == typeof(int)
                     ? ((int)value).ToString(CultureInfo.InvariantCulture)
-                    : FormatNumericFloat((float)value);
+                    : NumberText(entry, (float)value);
                 NumericEditBuffers[key] = buffer;
                 NumericEditSourceValues[key] = value;
             }
 
-            var numericStyle = _sliderNumericFieldStyle ?? _textFieldStyle;
-            var fieldRect = GUILayoutUtility.GetRect(
-                GUIContent.none, numericStyle, GetNumericFieldLayoutOptions(width, expandWidth));
-            if (Event.current == null || Event.current.type != EventType.Repaint)
-                return;
-
-            PaintNumericInput(entry, key, fieldRect, numericStyle, buffer, active);
+            PaintNumericInput(entry, key, fieldRect, style, buffer, active);
         }
 
         private static void BeginNumericEdit(
@@ -1835,13 +1927,23 @@ namespace Dizzlow.ImpactCue
 
             if (entry.SettingType == typeof(float) && TryParseFloat(buffer ?? string.Empty, out var parsedFloat))
             {
+                if (UsesPercentField(entry))
+                {
+                    if (buffer + "%" == ClassicMenuValues.Percent((float)_activeNumericEditOriginalValue))
+                    {
+                        RestoreNumericEditBuffer(entry, key);
+                        ClearActiveNumericEdit();
+                        return;
+                    }
+                    parsedFloat = ClassicMenuValues.ToFraction(parsedFloat);
+                }
                 var value = hasRange ? Mathf.Clamp(parsedFloat, minFloat, maxFloat) : parsedFloat;
                 if (!float.IsNaN(value) && !float.IsInfinity(value))
                 {
                     var current = entry.BoxedValue is float existing ? existing : (float)_activeNumericEditOriginalValue;
                     if (Mathf.Abs(current - value) > 0.000001f)
                         entry.BoxedValue = value;
-                    NumericEditBuffers[key] = FormatNumericFloat(value);
+                    NumericEditBuffers[key] = NumberText(entry, value);
                     NumericEditSourceValues[key] = value;
                     committed = true;
                 }
@@ -1901,7 +2003,7 @@ namespace Dizzlow.ImpactCue
             if (entry.SettingType == typeof(float))
             {
                 var value = entry.BoxedValue is float current ? current : (float)_activeNumericEditOriginalValue;
-                NumericEditBuffers[key] = FormatNumericFloat(value);
+                NumericEditBuffers[key] = NumberText(entry, value);
                 NumericEditSourceValues[key] = value;
             }
             else if (entry.SettingType == typeof(int))
@@ -2083,11 +2185,17 @@ namespace Dizzlow.ImpactCue
         {
             _resetSectionArmed = false;
             _resetAllArmed = false;
+            _resetPreferenceScope = -1;
             _resetArmExpiresAt = 0f;
         }
 
         private static string GetCompactSubcategoryLabel(string categoryId)
         {
+            if (_selectedMajorCategory == SettingsMajorCategoryId.TacticalHud)
+            {
+                var label = CompactTacticalTab(categoryId);
+                if (label != null) return label;
+            }
             if (!string.IsNullOrEmpty(categoryId) &&
                 SubcategoryViews.TryGetValue(categoryId, out var view) &&
                 !string.IsNullOrWhiteSpace(view.Label))
@@ -2186,10 +2294,8 @@ namespace Dizzlow.ImpactCue
                     SubcategoryLabel = subcategoryLabel,
                     Name = settingName,
                     Description = metadata.Description ?? string.Empty,
-                    SearchHeading = (majorLabel ?? string.Empty).ToUpperInvariant() + "  /  " +
-                                    (subcategoryLabel ?? string.Empty).ToUpperInvariant(),
+                    SearchHeading = majorLabel + "   /   " + subcategoryLabel,
                     Order = metadata.Order,
-                    Advanced = metadata.Advanced,
                     Beta = metadata.Beta,
                     CustomDrawer = metadata.CustomDrawer
                 });
@@ -2200,7 +2306,7 @@ namespace Dizzlow.ImpactCue
                     {
                         Id = subcategoryId,
                         MajorCategoryId = metadata.MajorCategoryId,
-                        FullLabel = categoryLabel,
+                        FullLabel = subcategoryLabel,
                         Label = subcategoryLabel,
                         Order = metadata.SubcategoryOrder
                     };
@@ -2221,13 +2327,13 @@ namespace Dizzlow.ImpactCue
             if (!MajorCategories.Contains(SettingsMajorCategoryId.Developer))
                 MajorCategories.Add(SettingsMajorCategoryId.Developer);
 
-            MajorCategories.Sort((a, b) => ((int)a).CompareTo((int)b));
+            MajorCategories.Sort((a, b) => MenuSections.Index(a).CompareTo(MenuSections.Index(b)));
 
             if (MajorCategories.Count == 0)
                 _selectedMajorCategory = SettingsMajorCategoryId.None;
             else if (!MajorCategories.Contains(_selectedMajorCategory))
-                _selectedMajorCategory = MajorCategories.Contains(SettingsMajorCategoryId.General)
-                    ? SettingsMajorCategoryId.General
+                _selectedMajorCategory = MajorCategories.Contains(SettingsMajorCategoryId.TacticalHud)
+                    ? SettingsMajorCategoryId.TacticalHud
                     : MajorCategories[0];
 
             RefreshSubcategories();
@@ -2548,24 +2654,12 @@ namespace Dizzlow.ImpactCue
             var overBottomRight = bottomRight.Contains(e.mousePosition);
             var overCorner = overTopLeft || overTopRight || overBottomLeft || overBottomRight;
 
-            Rect whatsNewRect;
-            Rect preferencesRect;
-            Rect closeRect;
-            GetHeaderActionRects(fullRect.width, out whatsNewRect, out preferencesRect, out closeRect);
-            var searchLeft = GetNavigationPlacement() == NavigationDock.Left
-                ? Mathf.Max(214f, OuterPadding + _sidebarWidth + 22f)
-                : 214f;
-            var searchRight = whatsNewRect.x - 14f;
-            var searchRect = searchRight - searchLeft >= 220f
-                ? new Rect(searchLeft, 20f, searchRight - searchLeft, SearchHeight)
-                : new Rect(0f, 0f, 0f, 0f);
             var headerRect = new Rect(0f, 0f, fullRect.width, HeaderHeight);
-            var overHeaderControl = closeRect.Contains(e.mousePosition) ||
-                                    preferencesRect.Contains(e.mousePosition) ||
-                                    whatsNewRect.Contains(e.mousePosition) ||
-                                    (searchRect.width > 0f && searchRect.Contains(e.mousePosition));
+            GetHeaderActionRects(fullRect.width, out var config, out var prefs, out var close);
+            var overHeaderControl = close.Contains(e.mousePosition) || prefs.Contains(e.mousePosition) ||
+                config.Contains(e.mousePosition) || (_searchBarRectValid && _searchBarRect.Contains(e.mousePosition));
             var interactionBlocked =
-                _whatsNewOpen ||
+                _profilesOpen ||
                 _interfacePreferencesOpen ||
                 HasOpenColorPicker ||
                 HasOpenSettingContextMenu ||
@@ -2714,9 +2808,6 @@ namespace Dizzlow.ImpactCue
         {
             var x = contentRect.xMax - _controlColumnWidth - 116f;
             var splitter = new Rect(x - 6f, top + 48f, 12f, Mathf.Max(20f, height - 60f));
-            DrawSolidRect(
-                new Rect(x, splitter.y, 1f, splitter.height),
-                new Color(1f, 1f, 1f, 0.045f));
             HandleVerticalSplitter(splitter, false);
         }
 
@@ -2729,7 +2820,7 @@ namespace Dizzlow.ImpactCue
             var salt = sidebar ? 0x5171 : 0x5172;
             var controlId = GUIUtility.GetControlID(salt, FocusType.Passive);
             var interactionBlocked =
-                _whatsNewOpen ||
+                _profilesOpen ||
                 _interfacePreferencesOpen ||
                 HasOpenColorPicker ||
                 HasOpenSettingContextMenu ||
@@ -2813,6 +2904,5 @@ namespace Dizzlow.ImpactCue
         {
             HudEditInputBlocker.RefreshCursorState();
         }
-
     }
 }

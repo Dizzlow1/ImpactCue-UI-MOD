@@ -963,6 +963,5 @@ namespace Dizzlow.ImpactCue
             var inverse = 1f - value;
             return 1f - inverse * inverse * inverse;
         }
-
     }
 }

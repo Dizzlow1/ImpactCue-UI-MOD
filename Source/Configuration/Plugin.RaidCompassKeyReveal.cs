@@ -1,3 +1,4 @@
+using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
 using BepInEx.Configuration;
 using UnityEngine;
 
@@ -63,6 +64,8 @@ namespace Dizzlow.ImpactCue
 
             if (editing || previewing)
                 return true;
+            if (RequireCompass.Value && !HudTelemetryRuntime.HasCompass)
+                return false;
 
             if (CompassKeyRevealEnabled == null || !CompassKeyRevealEnabled.Value)
                 return true;

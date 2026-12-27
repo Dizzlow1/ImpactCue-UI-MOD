@@ -8,6 +8,9 @@ namespace Dizzlow.ImpactCue
 {
     internal static partial class StandaloneSettingsWindow
     {
+        private static int _firstSearchSuggestion;
+        private static ConfigEntryBase _directSearchEntry;
+
         private static void DrawSearchBar(Rect rect)
         {
             EnsureControlImageTextures();
@@ -44,6 +47,8 @@ namespace Dizzlow.ImpactCue
             if (!string.Equals(newSearch, _search, StringComparison.Ordinal))
             {
                 _search = newSearch;
+                _directSearchEntry = null;
+                _keyboardSelectedEntry = _pendingSearchFocusEntry = null;
                 _searchSuggestionsDirty = true;
                 _searchResultsDirty = true;
                 _searchSuggestionSelectedIndex = 0;
@@ -62,32 +67,42 @@ namespace Dizzlow.ImpactCue
                 var iconColor = focused
                     ? GetInterfaceAccentColor(0.96f)
                     : new Color(0.62f, 0.66f, 0.72f, 0.82f);
-                DrawTintedImageFlippedY(
-                    new Rect(rect.x + 11f, rect.center.y - 8f, 16f, 16f),
-                    _actionSearchIconTexture,
+                MenuGlyph(MenuIcon.Search, new Rect(rect.x + 11f, rect.center.y - 8f, 16f, 16f),
                     iconColor);
             }
 
+            if (!hasSearch && !focused && rect.width >= 160f)
+            {
+                DrawFittedMenuLabel(new Rect(rect.x + 34f, rect.y, rect.width - 44f, rect.height),
+                    LocalizationManager.GetUiText("search.placeholder", "Search settings     Ctrl + F"), _smallStyle);
+            }
             if (hasSearch)
             {
                 var clearRect = new Rect(rect.xMax - 28f, rect.y + 3f, 24f, rect.height - 6f);
-                if (GUI.Button(clearRect, "×", _settingMenuButtonStyle))
+                var clear = GUI.Button(clearRect, GUIContent.none, _settingMenuButtonStyle);
+                DrawCloseGlyph(clearRect);
+                if (clear)
                 {
-                    _search = string.Empty;
-                    _searchSuggestionsDirty = true;
-                    _searchResultsDirty = true;
-                    _searchSuggestionSelectedIndex = 0;
-                    GUI.FocusControl("ImpactCueSearch");
-                    _settingsScroll = Vector2.zero;
+                    ClearSearch(true);
                 }
             }
+        }
+
+        private static void ClearSearch(bool keepFocus)
+        {
+            _search = string.Empty;
+            _directSearchEntry = null;
+            _keyboardSelectedEntry = _pendingSearchFocusEntry = null;
+            _searchSuggestionsDirty = _searchResultsDirty = true;
+            _searchSuggestionSelectedIndex = _firstSearchSuggestion = 0;
+            _settingsScroll = Vector2.zero;
+            GUI.FocusControl(keepFocus ? "ImpactCueSearch" : null);
         }
 
         private static bool SearchSuggestionsVisible()
         {
             return _searchBarRectValid &&
                    GUI.enabled &&
-                   !_whatsNewOpen &&
                    !_interfacePreferencesOpen &&
                    !HasOpenColorPicker &&
                    !HasOpenSettingContextMenu &&
@@ -106,10 +121,26 @@ namespace Dizzlow.ImpactCue
             _searchSuggestionsDirty = false;
             _searchSuggestionsQuery = query;
             SearchSuggestions.Clear();
+            _firstSearchSuggestion = 0;
             SearchSuggestionKeys.Clear();
             _searchSuggestionSelectedIndex = 0;
             if (query.Length == 0)
                 return;
+
+            for (int i = 0; i < TacticalPresetLayout.PresetNames.Length; i++)
+            {
+                var name = TacticalPresetLayout.PresetNames[i];
+                if (!StartsWithSearchIgnoreCase(name, query) && !StartsWithSearchIgnoreCase("Tactical HUD " + name, query))
+                    continue;
+                SearchSuggestions.Add(new SearchSuggestion
+                {
+                    Label = name,
+                    Detail = "Tactical HUD",
+                    MajorCategoryId = SettingsMajorCategoryId.TacticalHud,
+                    CategoryId = "hud_general",
+                    HudPreset = i
+                });
+            }
 
             for (var pass = 0; pass < 3 && SearchSuggestions.Count < 8; pass++)
             {
@@ -133,7 +164,7 @@ namespace Dizzlow.ImpactCue
                     {
                         include = !ContainsIgnoreCase(name, query) &&
                                   (ContainsIgnoreCase(key, query) ||
-                                   ContainsIgnoreCase(description, query));
+                                   ContainsIgnoreCase(description, query) || ContainsIgnoreCase(MenuSections.Aliases(view.SubcategoryId), query));
                     }
                     if (!include)
                         continue;
@@ -212,18 +243,27 @@ namespace Dizzlow.ImpactCue
             for (var i = 0; i < Settings.Count; i++)
             {
                 var view = Settings[i];
+                if (_directSearchEntry != null && ReferenceEquals(view.Entry, _directSearchEntry))
+                {
+                    SearchResultSettings.Clear();
+                    SearchResultSettings.Add(view);
+                    return;
+                }
                 if (MatchesSearch(view, query))
                     SearchResultSettings.Add(view);
             }
         }
 
-        private static Rect GetSearchSuggestionsRect()
+        private static Rect GetSearchSuggestionsRect(out int visible)
         {
-            const float rowHeight = 52f;
-            var height = SearchSuggestions.Count * rowHeight + 8f;
-            var maxHeight = Mathf.Max(0f, _windowRect.height - _searchBarRect.yMax - FooterHeight - 18f);
-            height = Mathf.Min(height, maxHeight);
-            return new Rect(_searchBarRect.x, _searchBarRect.yMax + 6f, _searchBarRect.width, height);
+            var available = _windowRect.height - _searchBarRect.yMax - FooterHeight - 18f;
+            visible = ClassicMenuValues.SearchRows(available, SearchSuggestions.Count);
+            _firstSearchSuggestion = ClassicMenuValues.FirstRow(_firstSearchSuggestion,
+                _searchSuggestionSelectedIndex, visible, SearchSuggestions.Count);
+            var height = visible * 52f + 8f;
+            var w = Mathf.Min(_windowRect.width - 32, Mathf.Max(_searchBarRect.width, 430 * GetInterfaceFontScale()));
+            var x = Mathf.Clamp(_searchBarRect.xMax - w, 16, _windowRect.width - w - 16);
+            return new Rect(x, _searchBarRect.yMax + 6f, w, height);
         }
 
         private static void HandleSearchSuggestionInput()
@@ -259,29 +299,30 @@ namespace Dizzlow.ImpactCue
                 }
                 else if (currentEvent.keyCode == KeyCode.Escape)
                 {
-                    _search = string.Empty;
-                    _searchSuggestionsDirty = true;
-                    _searchResultsDirty = true;
-                    _searchSuggestionSelectedIndex = 0;
-                    _settingsScroll = Vector2.zero;
-                    GUI.FocusControl(null);
+                    ClearSearch(false);
                     currentEvent.Use();
                 }
                 return;
             }
 
-            if (currentEvent.type != EventType.MouseDown)
+            if (currentEvent.type != EventType.MouseDown && currentEvent.type != EventType.ScrollWheel)
                 return;
-
-            var popupRect = GetSearchSuggestionsRect();
-            if (!popupRect.Contains(currentEvent.mousePosition))
-                return;
-
-            const float rowHeight = 52f;
-            var localY = currentEvent.mousePosition.y - popupRect.y - 4f;
-            var index = Mathf.FloorToInt(localY / rowHeight);
-            if (index >= 0 && index < SearchSuggestions.Count)
-                SelectSearchSuggestion(SearchSuggestions[index]);
+            var popupRect = GetSearchSuggestionsRect(out var visible);
+            if (visible == 0 || !popupRect.Contains(currentEvent.mousePosition)) return;
+            if (currentEvent.type == EventType.ScrollWheel)
+            {
+                if (visible < SearchSuggestions.Count)
+                {
+                    var next = Mathf.Clamp(_firstSearchSuggestion + Math.Sign(currentEvent.delta.y), 0, SearchSuggestions.Count - visible);
+                    _searchSuggestionSelectedIndex += next - _firstSearchSuggestion;
+                    _firstSearchSuggestion = next;
+                }
+            }
+            else if (currentEvent.button == 0)
+            {
+                var row = Mathf.FloorToInt((currentEvent.mousePosition.y - popupRect.y - 4f) / 52f);
+                if (row >= 0 && row < visible) SelectSearchSuggestion(SearchSuggestions[_firstSearchSuggestion + row]);
+            }
             currentEvent.Use();
         }
 
@@ -294,7 +335,8 @@ namespace Dizzlow.ImpactCue
             if (SearchSuggestions.Count == 0)
                 return;
 
-            var popupRect = GetSearchSuggestionsRect();
+            var popupRect = GetSearchSuggestionsRect(out var visible);
+            if (visible < 1) return;
             DrawRoundedPanelApprox(
                 popupRect,
                 SettingsUiTheme.Colors.PopupSurface,
@@ -307,16 +349,17 @@ namespace Dizzlow.ImpactCue
             var oldDetailColor = _searchSuggestionDetailStyle.normal.textColor;
             try
             {
-                for (var i = 0; i < SearchSuggestions.Count; i++)
+                for (var row = 0; row < visible; row++)
                 {
+                    int i = _firstSearchSuggestion + row;
                     var suggestion = SearchSuggestions[i];
-                    var rowRect = new Rect(popupRect.x + 4f, popupRect.y + 4f + i * rowHeight, popupRect.width - 8f, rowHeight);
+                    var rowRect = new Rect(popupRect.x + 4f, popupRect.y + 4f + row * rowHeight, popupRect.width - 8f, rowHeight);
                     var hovered = GUI.enabled && currentEvent != null && rowRect.Contains(currentEvent.mousePosition);
                     var selected = i == _searchSuggestionSelectedIndex;
                     if (selected)
                     {
                         DrawRoundedFillApprox(rowRect, GetInterfaceAccentColor(0.12f), 5f);
-                        DrawSolidRect(new Rect(rowRect.x, rowRect.y + 7f, 2f, rowRect.height - 14f), GetInterfaceAccentColor(0.82f));
+                        MenuGlyph(MenuIcon.ChevronRight, new Rect(rowRect.xMax - 26f, rowRect.center.y - 8, 16, 16), GetInterfaceAccentColor());
                     }
                     else if (hovered)
                     {
@@ -329,11 +372,8 @@ namespace Dizzlow.ImpactCue
                     _searchSuggestionDetailStyle.normal.textColor = selected || hovered
                         ? new Color(0.78f, 0.81f, 0.86f, 0.94f)
                         : new Color(0.62f, 0.66f, 0.73f, 0.88f);
-                    GUI.Label(new Rect(rowRect.x + 12f, rowRect.y + 7f, rowRect.width - 24f, 20f), suggestion.Label, _searchSuggestionTitleStyle);
-                    GUI.Label(new Rect(rowRect.x + 12f, rowRect.y + 29f, rowRect.width - 24f, 16f), suggestion.Detail, _searchSuggestionDetailStyle);
-
-                    if (i < SearchSuggestions.Count - 1)
-                        DrawSolidRect(new Rect(rowRect.x + 10f, rowRect.yMax - 1f, rowRect.width - 20f, 1f), new Color(1f, 1f, 1f, 0.035f));
+                    DrawFittedMenuLabel(new Rect(rowRect.x + 12f, rowRect.y + 3f, rowRect.width - 44f, 24f), suggestion.Label, _searchSuggestionTitleStyle);
+                    DrawFittedMenuLabel(new Rect(rowRect.x + 12f, rowRect.y + 26f, rowRect.width - 44f, 22f), suggestion.Detail, _searchSuggestionDetailStyle);
                 }
             }
             finally
@@ -348,7 +388,10 @@ namespace Dizzlow.ImpactCue
             if (suggestion == null)
                 return;
 
-            _search = string.Empty;
+            _directSearchEntry = suggestion.MajorCategoryId == SettingsMajorCategoryId.TacticalHud &&
+                (suggestion.CategoryId == "hud_general" || IsCompactHudInspectorSubcategory(suggestion.CategoryId))
+                ? suggestion.Entry : null;
+            _search = _directSearchEntry == null ? string.Empty : suggestion.Label;
             _searchSuggestionsDirty = true;
             _searchResultsDirty = true;
             _searchSuggestionSelectedIndex = 0;
@@ -357,15 +400,18 @@ namespace Dizzlow.ImpactCue
                 _selectedMajorCategory = suggestion.MajorCategoryId;
                 RefreshSubcategories();
             }
-            if (!string.IsNullOrEmpty(suggestion.CategoryId) && Categories.Contains(suggestion.CategoryId))
+            var category = suggestion.MajorCategoryId == SettingsMajorCategoryId.TacticalHud
+                ? NormalizeTacticalHudSubcategory(suggestion.CategoryId) : suggestion.CategoryId;
+            if (!string.IsNullOrEmpty(category) && Categories.Contains(category))
             {
-                _selectedCategory = suggestion.CategoryId;
+                _selectedCategory = category;
                 _subCategoryCenterPending = true;
             }
 
             _settingsScroll = Vector2.zero;
             _subCategoryScroll = Vector2.zero;
             _subCategoryScrollTargetX = 0f;
+            if (suggestion.HudPreset >= 0) OpenHudGallery(suggestion.HudPreset);
             _pendingSearchFocusEntry = suggestion.Entry;
             _keyboardSelectedEntry = suggestion.Entry;
             _settingsVisualPreviewKind = SettingsVisualPreviewKind.None;
@@ -379,7 +425,8 @@ namespace Dizzlow.ImpactCue
             if (view == null || string.IsNullOrWhiteSpace(query))
                 return true;
 
-            return ContainsIgnoreCase(view.Name, query) ||
+            return ContainsIgnoreCase(MenuSections.Aliases(view.SubcategoryId), query) ||
+                   ContainsIgnoreCase(view.Name, query) ||
                    ContainsIgnoreCase(view.Description, query) ||
                    ContainsIgnoreCase(view.MajorCategory, query) ||
                    ContainsIgnoreCase(view.SubcategoryLabel, query) ||

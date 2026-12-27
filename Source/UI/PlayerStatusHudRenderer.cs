@@ -58,7 +58,6 @@ namespace Dizzlow.ImpactCue
 
         private static void DrawPlayerStatusHud(bool editing, bool previewing, bool settingsPreview = false)
         {
-
             if (!previewing && !HudTelemetryRuntime.CanRenderTacticalHudNow)
             {
                 ResetHealthIconState();

@@ -7,14 +7,13 @@ namespace Dizzlow.ImpactCue
 {
     internal static partial class ImpactGui
     {
-        private static readonly Dictionary<string, float> WeaponTextWidthCache = new Dictionary<string, float>(StringComparer.Ordinal);
+        private static readonly Dictionary<(string Text, int FontSize), float> FeedTextWidths = new(128);
         private static readonly HashSet<string> MissingWeaponIconDiagnostics = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly float[] IdentityIconSizeSteps =
         {
             12f, 14f, 16f, 18f, 20f, 22f, 24f, 28f, 32f, 36f, 40f, 44f,
             48f, 56f, 64f, 72f, 80f, 96f, 112f, 128f, 144f, 160f, 176f, 192f, 224f, 256f
         };
-        private static int _weaponTextWidthFontSize = -1;
         private static float _nextFeedWidthRefresh;
         private static float _cachedFeedWidth;
         private static float _cachedFeedWidthScale = -1f;
@@ -24,6 +23,7 @@ namespace Dizzlow.ImpactCue
         {
             Killer = "DIZZLOW",
             Victim = "SCAV",
+            VictimLevel = 35,
             WeaponShortName = "AKM",
             WeaponTemplateId = "59d6088586f774275f37482f",
             DistanceMeters = 42f,
@@ -51,7 +51,7 @@ namespace Dizzlow.ImpactCue
             var screenScale = GetScreenScale();
             var scale = Mathf.Clamp(Screen.height / 1080f, 0.72f, 1.55f)
                         * HudScaleLimits.Clamp(Plugin.FeedScale.Value, HudScaleLimits.KillFeedOverallMin, HudScaleLimits.KillFeedOverallMax) * Plugin.GlobalHudScale.Value;
-            var width = GetFeedWidth(scale, entries, previewing);
+            var width = GetFeedWidth(scale, entries, previewing && !hasEntries);
             var rowHeight = 22f * scale;
             var gap = Plugin.FeedEntrySpacing.Value * scale;
             var visibleRows = hasEntries ? entries.Count : (previewing ? 1 : 0);
@@ -440,47 +440,55 @@ namespace Dizzlow.ImpactCue
             var showFaction = Plugin.ShowFactionIcon != null && Plugin.ShowFactionIcon.Value;
             var showBoss = Plugin.ShowBossIcon != null && Plugin.ShowBossIcon.Value;
             var showOwnLogo = killerSide && Plugin.OwnKillLogoEnabled != null && Plugin.OwnKillLogoEnabled.Value;
-            if (!showFaction && !showBoss && !showOwnLogo)
+            if (!showFaction && !showBoss && !showOwnLogo && (killerSide || !Plugin.LevelIcons.Value))
                 return 0f;
 
             var factionSize = SnapIdentityIconSize(Plugin.FactionIconSize != null ? HudScaleLimits.Clamp(Plugin.FactionIconSize.Value, HudScaleLimits.FactionIconSizeMin, HudScaleLimits.FactionIconSizeMax, 18f) : 18f);
 
             if (editing)
             {
-                bool bossVisual, ownKillVisual;
-                var faction = ResolveFeedActorIcon(ImpactFaction.USEC, ImpactBoss.None, "usec", string.Empty, false,
-                    false, out bossVisual, out ownKillVisual);
-                var boss = ResolveFeedActorIcon(ImpactFaction.BlackDivision, ImpactBoss.Wedge, string.Empty, string.Empty, false,
-                    false, out bossVisual, out ownKillVisual);
-                return faction != null || boss != null ? factionSize : 0f;
+                var icon = ResolveEntryIcon(PreviewKillFeedEntry, killerSide);
+                return icon.Texture != null ? factionSize : 0f;
             }
 
             if (entries == null)
                 return 0f;
 
-            var maxWidth = 0f;
             for (var i = 0; i < entries.Count; i++)
             {
                 var entry = entries[i];
-                var faction = killerSide ? entry.KillerFaction : entry.VictimFaction;
-                var boss = killerSide ? entry.KillerBoss : entry.VictimBoss;
-                var hint = killerSide ? entry.KillerAssetHint : entry.VictimAssetHint;
-                var role = killerSide ? entry.KillerRole : entry.VictimRole;
-                var isFollower = killerSide ? entry.KillerIsFollower : entry.VictimIsFollower;
-                bool bossVisual, ownKillVisual;
-                var width = ResolveFeedActorIcon(faction, boss, hint, role, isFollower, killerSide && entry.LocalKill,
-                    out bossVisual, out ownKillVisual) != null ? factionSize : 0f;
-                maxWidth = Math.Max(maxWidth, width);
+                if (entry != null && ResolveEntryIcon(entry, killerSide).Texture != null)
+                    return factionSize;
             }
 
-            return maxWidth;
+            return 0f;
+        }
+
+        internal static void ClearFeedMeasurements()
+        {
+            FeedTextWidths.Clear();
+            _nextFeedWidthRefresh = 0f;
+            _cachedFeedWidthScale = -1f;
+            _cachedFeedWidthCount = -1;
+        }
+
+        private static float FeedTextPixels(string text, int fontSize)
+        {
+            _feedNameStyle.fontSize = fontSize;
+            var key = (text, fontSize);
+            if (FeedTextWidths.TryGetValue(key, out var pixels))
+                return pixels;
+
+            pixels = MeasureText(_feedNameStyle, text).x;
+            if (FeedTextWidths.Count >= 256) FeedTextWidths.Clear();
+            FeedTextWidths[key] = pixels;
+            return pixels;
         }
 
         private static float GetVictimTextWidth(string victim, float scale)
         {
             victim = string.IsNullOrWhiteSpace(victim) ? "UNKNOWN" : victim;
-            _feedNameStyle.fontSize = Mathf.RoundToInt(11.2f * scale);
-            var pixels = MeasureText(_feedNameStyle, victim).x + 4f * scale;
+            var pixels = FeedTextPixels(victim, Mathf.RoundToInt(11.2f * scale)) + 4f * scale;
             return Mathf.Clamp(pixels, 112f * scale, 220f * scale);
         }
 
@@ -511,15 +519,15 @@ namespace Dizzlow.ImpactCue
 
         private static float GetWeaponNameWidth(float scale, IReadOnlyList<KillFeedEntry> entries, bool editing)
         {
-            _feedNameStyle.fontSize = Mathf.RoundToInt(11.2f * scale);
-            var maxPixels = MeasureText(_feedNameStyle, editing ? "M4A1" : "WEAPON").x;
+            var fontSize = Mathf.RoundToInt(11.2f * scale);
+            var maxPixels = FeedTextPixels(editing ? "M4A1" : "WEAPON", fontSize);
 
             if (entries != null)
             {
                 for (var i = 0; i < entries.Count; i++)
                 {
                     var weapon = string.IsNullOrWhiteSpace(entries[i].WeaponShortName) ? "WEAPON" : entries[i].WeaponShortName;
-                    maxPixels = Math.Max(maxPixels, MeasureText(_feedNameStyle, weapon).x);
+                    maxPixels = Math.Max(maxPixels, FeedTextPixels(weapon, fontSize));
                 }
             }
 
@@ -587,20 +595,34 @@ namespace Dizzlow.ImpactCue
             return x;
         }
 
-        private static Texture2D ResolveFeedActorIcon(ImpactFaction faction, ImpactBoss boss, string assetHint,
-            string role, bool isFollower, bool localKill, out bool bossVisual, out bool ownKillVisual)
+        private readonly record struct FeedActorIcon(Texture2D Texture, bool Boss = false, bool Own = false,
+            NativeLevelIcon Native = null);
+
+        private static FeedActorIcon ResolveEntryIcon(KillFeedEntry entry, bool killerSide)
         {
-            bossVisual = false;
-            ownKillVisual = false;
+            return killerSide
+                ? ResolveFeedActorIcon(entry.KillerFaction, entry.KillerBoss, entry.KillerAssetHint,
+                    entry.KillerRole, entry.KillerIsFollower, entry.LocalKill)
+                : ResolveFeedActorIcon(entry.VictimFaction, entry.VictimBoss, entry.VictimAssetHint,
+                    entry.VictimRole, entry.VictimIsFollower, false, entry.VictimLevel);
+        }
+
+        private static FeedActorIcon ResolveFeedActorIcon(ImpactFaction faction, ImpactBoss boss, string assetHint,
+            string role, bool isFollower, bool localKill, int level = 0)
+        {
             if (localKill && Plugin.OwnKillLogoEnabled != null && Plugin.OwnKillLogoEnabled.Value)
             {
                 var ownLogo = OwnKillLogoManager.GetConfiguredTexture();
-                if (ownLogo != null)
-                {
-                    ownKillVisual = true;
-                    return ownLogo;
-                }
+                if (ownLogo != null) return new(ownLogo, Own: true);
             }
+            if (level > 0 && Plugin.LevelIcons.Value)
+            {
+                var custom = CustomFactionIconManager.LevelIcon(level);
+                if (custom != null) return new(custom);
+                var native = NativeLevelIcon.Get(level);
+                if (native != null) return new(native.Texture, Native: native);
+            }
+            if (Plugin.TextFaction.Value) return default;
             var showFaction = Plugin.ShowFactionIcon != null && Plugin.ShowFactionIcon.Value;
             var showBoss = Plugin.ShowBossIcon != null && Plugin.ShowBossIcon.Value;
             var customKind = CustomFactionIconPolicy.GetKind(faction, boss, role, isFollower);
@@ -608,63 +630,60 @@ namespace Dizzlow.ImpactCue
             if (customBossVisual ? showBoss : showFaction)
             {
                 var customIcon = CustomFactionIconManager.GetConfiguredTexture(customKind);
-                if (customIcon != null)
-                {
-                    bossVisual = customBossVisual;
-                    return customIcon;
-                }
+                if (customIcon != null) return new(customIcon, Boss: customBossVisual);
             }
             if (showBoss && boss != ImpactBoss.None)
             {
                 var bossIcon = ResolveBossIdentityIcon(boss, faction);
-                if (bossIcon != null)
-                {
-                    bossVisual = true;
-                    return bossIcon;
-                }
+                if (bossIcon != null) return new(bossIcon, Boss: true);
             }
-            return showFaction ? ResolveFactionIdentityIcon(faction, boss, assetHint) : null;
+            return showFaction ? new(ResolveFactionIdentityIcon(faction, boss, assetHint)) : default;
         }
 
-        private static bool HasFeedActorIcon(ImpactFaction faction, ImpactBoss boss, string assetHint,
-            string role, bool isFollower, bool localKill)
+        private static Rect DrawIndependentActorIcon(float slotX, Rect rowRect, FeedActorIcon icon,
+            ImpactFaction faction, ImpactBoss boss, string role, bool isFollower, float alpha, float baseScale,
+            ConfigEntry<float> offsetXEntry, ConfigEntry<float> offsetYEntry, ConfigEntry<float> scaleEntry)
         {
-            bool bossVisual, ownKillVisual;
-            return ResolveFeedActorIcon(faction, boss, assetHint, role, isFollower, localKill, out bossVisual, out ownKillVisual) != null;
-        }
-
-        private static Rect DrawIndependentActorIcon(float slotX, Rect rowRect, ImpactFaction faction, ImpactBoss boss,
-            string assetHint, string role, bool isFollower, bool localKill, float alpha, float baseScale, ConfigEntry<float> offsetXEntry,
-            ConfigEntry<float> offsetYEntry, ConfigEntry<float> scaleEntry)
-        {
-            bool bossVisual, ownKillVisual;
-            var texture = ResolveFeedActorIcon(faction, boss, assetHint, role, isFollower, localKill, out bossVisual, out ownKillVisual);
-            if (texture == null)
-                return new Rect();
-
             var localScale = GetFeedElementScale(scaleEntry);
             var size = SnapIdentityIconSize((Plugin.FactionIconSize != null ? HudScaleLimits.Clamp(Plugin.FactionIconSize.Value, HudScaleLimits.FactionIconSizeMin, HudScaleLimits.FactionIconSizeMax, 18f) : 18f) * baseScale * localScale);
             var x = slotX + GetFeedElementOffset(offsetXEntry) * baseScale;
             var y = rowRect.center.y - size * 0.5f + GetFeedElementOffset(offsetYEntry) * baseScale;
             var rect = new Rect(x, y, size, size);
 
-            if (ownKillVisual)
+            DrawFeedActorIcon(rect, icon, faction, boss, role, isFollower, alpha, baseScale * localScale);
+            return rect;
+        }
+
+        private static void DrawFeedActorIcon(Rect rect, FeedActorIcon icon, ImpactFaction faction, ImpactBoss boss,
+            string role, bool isFollower, float alpha, float scale)
+        {
+            var texture = icon.Texture;
+            if (icon.Native != null)
+            {
+                var opacity = Mathf.Clamp01(Plugin.FactionIconOpacity?.Value ?? 0.95f);
+                var tint = icon.Native.Tint;
+                tint.a *= alpha * opacity;
+                DrawHudImageWithOutline(RoundRectToPixels(icon.Native.Fit(rect)), texture, icon.Native.Uv, true, tint);
+            }
+            else if (icon.Own)
             {
                 var color = Plugin.OwnKillLogoColor != null ? Plugin.OwnKillLogoColor.Value : Color.white;
                 var opacity = Plugin.OwnKillLogoOpacity != null ? Mathf.Clamp01(Plugin.OwnKillLogoOpacity.Value) : 1f;
                 DrawIdentityTexture(rect, texture, WithAlpha(color, alpha * opacity));
             }
-            else if (bossVisual)
+            else if (icon.Boss)
             {
                 var color = Plugin.BossIconColor != null ? Plugin.BossIconColor.Value : new Color(1.00f, 0.22f, 0.22f, 1.00f);
+                if (CustomFactionIconManager.IsMask(texture))
+                    color = GetVictimFactionNameColor(faction, boss, role?.ToUpperInvariant() ?? "", isFollower, true);
                 var opacity = Plugin.BossIconOpacity != null ? Plugin.BossIconOpacity.Value : 1f;
                 if (Plugin.BossIconGlow != null && Plugin.BossIconGlow.Value)
                 {
                     var glowStrength = Plugin.BossIconGlowStrength != null ? Mathf.Clamp01(Plugin.BossIconGlowStrength.Value) : 0.24f;
-                    var outerPad = 3f * baseScale * localScale;
+                    var outerPad = 3f * scale;
                     DrawIdentityTexture(new Rect(rect.x - outerPad, rect.y - outerPad, rect.width + outerPad * 2f, rect.height + outerPad * 2f),
                         texture, WithAlpha(color, alpha * opacity * glowStrength * 0.30f), false);
-                    var innerPad = 1.5f * baseScale * localScale;
+                    var innerPad = 1.5f * scale;
                     DrawIdentityTexture(new Rect(rect.x - innerPad, rect.y - innerPad, rect.width + innerPad * 2f, rect.height + innerPad * 2f),
                         texture, WithAlpha(color, alpha * opacity * glowStrength * 0.55f), false);
                 }
@@ -673,11 +692,11 @@ namespace Dizzlow.ImpactCue
             else
             {
                 var color = Plugin.FactionIconColor != null ? Plugin.FactionIconColor.Value : Color.white;
+                if (CustomFactionIconManager.IsMask(texture))
+                    color = GetVictimFactionNameColor(faction, boss, role?.ToUpperInvariant() ?? "", isFollower, true);
                 var opacity = Plugin.FactionIconOpacity != null ? Plugin.FactionIconOpacity.Value : 0.95f;
                 DrawIdentityTexture(rect, texture, WithAlpha(color, alpha * Mathf.Clamp01(opacity)));
             }
-
-            return rect;
         }
 
         private static void DrawFeedElementEditVisual(bool editing, bool editControls, Rect bounds, float scale, string label,
@@ -711,13 +730,13 @@ namespace Dizzlow.ImpactCue
             var gap = Math.Max(0f, Plugin.FeedElementSpacing.Value) * scale;
             var iconBaseSize = SnapIdentityIconSize((Plugin.FactionIconSize != null ? HudScaleLimits.Clamp(Plugin.FactionIconSize.Value, HudScaleLimits.FactionIconSizeMin, HudScaleLimits.FactionIconSizeMax, 18f) : 18f) * scale);
 
-            var hasKillerIcon = Plugin.ShowKillerName.Value && HasFeedActorIcon(entry.KillerFaction, entry.KillerBoss,
-                entry.KillerAssetHint, entry.KillerRole, entry.KillerIsFollower, entry.LocalKill);
+            var killerIcon = Plugin.ShowKillerName.Value ? ResolveEntryIcon(entry, true) : default;
+            var hasKillerIcon = killerIcon.Texture != null;
             var killerIconSlotX = ReserveFeedSlot(ref cursor, ref hasPrevious, hasKillerIcon ? iconBaseSize : 0f, gap);
             if (hasKillerIcon)
             {
-                var killerIconBounds = DrawIndependentActorIcon(killerIconSlotX, rect, entry.KillerFaction, entry.KillerBoss,
-                    entry.KillerAssetHint, entry.KillerRole, entry.KillerIsFollower, entry.LocalKill, alpha, scale,
+                var killerIconBounds = DrawIndependentActorIcon(killerIconSlotX, rect, killerIcon, entry.KillerFaction,
+                    entry.KillerBoss, entry.KillerRole, entry.KillerIsFollower, alpha, scale,
                     Plugin.FeedKillerIconOffsetX, Plugin.FeedKillerIconOffsetY, Plugin.FeedKillerIconScale);
                 DrawFeedElementEditVisual(editing, editControls, killerIconBounds, scale, "KILLER ICON", DragTarget.KillFeedKillerIcon,
                     Plugin.FeedKillerIconOffsetX, Plugin.FeedKillerIconOffsetY, Plugin.FeedKillerIconScale);
@@ -787,13 +806,13 @@ namespace Dizzlow.ImpactCue
                     Plugin.FeedWeaponOffsetX, Plugin.FeedWeaponOffsetY, Plugin.FeedWeaponScale);
             }
 
-            var hasVictimIcon = HasFeedActorIcon(entry.VictimFaction, entry.VictimBoss,
-                entry.VictimAssetHint, entry.VictimRole, entry.VictimIsFollower, false);
+            var victimIcon = ResolveEntryIcon(entry, false);
+            var hasVictimIcon = victimIcon.Texture != null;
             var victimIconSlotX = ReserveFeedSlot(ref cursor, ref hasPrevious, hasVictimIcon ? iconBaseSize : 0f, gap);
             if (hasVictimIcon)
             {
-                var victimIconBounds = DrawIndependentActorIcon(victimIconSlotX, rect, entry.VictimFaction, entry.VictimBoss,
-                    entry.VictimAssetHint, entry.VictimRole, entry.VictimIsFollower, false, alpha, scale,
+                var victimIconBounds = DrawIndependentActorIcon(victimIconSlotX, rect, victimIcon, entry.VictimFaction,
+                    entry.VictimBoss, entry.VictimRole, entry.VictimIsFollower, alpha, scale,
                     Plugin.FeedVictimIconOffsetX, Plugin.FeedVictimIconOffsetY, Plugin.FeedVictimIconScale);
                 DrawFeedElementEditVisual(editing, editControls, victimIconBounds, scale, "VICTIM ICON", DragTarget.KillFeedVictimIcon,
                     Plugin.FeedVictimIconOffsetX, Plugin.FeedVictimIconOffsetY, Plugin.FeedVictimIconScale);
@@ -958,7 +977,7 @@ namespace Dizzlow.ImpactCue
             }
 
             DrawActorIcons(ref x, ref hasPrevious, rect, entry.VictimFaction, entry.VictimBoss,
-                entry.VictimAssetHint, entry.VictimRole, entry.VictimIsFollower, false, alpha, scale, elementGap);
+                entry.VictimAssetHint, entry.VictimRole, entry.VictimIsFollower, false, alpha, scale, elementGap, entry.VictimLevel);
 
             if (Plugin.ShowVictimName.Value)
             {
@@ -1046,9 +1065,9 @@ namespace Dizzlow.ImpactCue
             return entry.CachedVictimColorRoleNormalized;
         }
 
-        private static Color GetVictimFactionNameColor(ImpactFaction faction, ImpactBoss boss, string normalizedRole, bool isFollower)
+        private static Color GetVictimFactionNameColor(ImpactFaction faction, ImpactBoss boss, string normalizedRole, bool isFollower, bool force = false)
         {
-            if (Plugin.ColorVictimNameByFaction == null || !Plugin.ColorVictimNameByFaction.Value)
+            if (!force && (Plugin.ColorVictimNameByFaction == null || !Plugin.ColorVictimNameByFaction.Value))
                 return Plugin.VictimNameColor.Value;
 
             if (faction == ImpactFaction.USEC)
@@ -1103,72 +1122,16 @@ namespace Dizzlow.ImpactCue
 
         private static void DrawActorIcons(ref float x, ref bool hasPrevious, Rect rect,
             ImpactFaction faction, ImpactBoss boss, string assetHint, string role, bool isFollower, bool localKill,
-            float alpha, float scale, float elementGap)
+            float alpha, float scale, float elementGap, int level = 0)
         {
-            bool bossVisual, ownKillVisual;
-            var texture = ResolveFeedActorIcon(faction, boss, assetHint, role, isFollower, localKill,
-                out bossVisual, out ownKillVisual);
-            if (texture == null)
-                return;
-            var ownKillIcon = ownKillVisual ? texture : null;
-            var bossIcon = bossVisual ? texture : null;
-            var factionIcon = !ownKillVisual && !bossVisual ? texture : null;
+            var icon = ResolveFeedActorIcon(faction, boss, assetHint, role, isFollower, localKill, level);
+            if (icon.Texture == null) return;
+            if (hasPrevious) x += elementGap;
 
-            if (hasPrevious)
-                x += elementGap;
-
-            if (ownKillIcon != null)
-            {
-                var size = SnapIdentityIconSize((Plugin.FactionIconSize != null ? HudScaleLimits.Clamp(Plugin.FactionIconSize.Value, HudScaleLimits.FactionIconSizeMin, HudScaleLimits.FactionIconSizeMax, 18f) : 18f) * scale);
-                var color = Plugin.OwnKillLogoColor != null ? Plugin.OwnKillLogoColor.Value : Color.white;
-                var opacity = Plugin.OwnKillLogoOpacity != null ? Mathf.Clamp01(Plugin.OwnKillLogoOpacity.Value) : 1f;
-                DrawIdentityTexture(new Rect(x, rect.center.y - size * 0.5f, size, size), ownKillIcon, WithAlpha(color, alpha * opacity));
-                x += size;
-            }
-            else if (factionIcon != null)
-            {
-                var size = SnapIdentityIconSize((Plugin.FactionIconSize != null ? HudScaleLimits.Clamp(Plugin.FactionIconSize.Value, HudScaleLimits.FactionIconSizeMin, HudScaleLimits.FactionIconSizeMax, 18f) : 18f) * scale);
-                var color = Plugin.FactionIconColor != null ? Plugin.FactionIconColor.Value : Color.white;
-                var opacity = Plugin.FactionIconOpacity != null ? Plugin.FactionIconOpacity.Value : 0.95f;
-                DrawIdentityTexture(new Rect(x, rect.center.y - size * 0.5f, size, size),
-                    factionIcon, WithAlpha(color, alpha * Mathf.Clamp01(opacity)));
-                x += size;
-            }
-
-            if (bossIcon != null)
-            {
-
-                var size = SnapIdentityIconSize((Plugin.FactionIconSize != null ? HudScaleLimits.Clamp(Plugin.FactionIconSize.Value, HudScaleLimits.FactionIconSizeMin, HudScaleLimits.FactionIconSizeMax, 18f) : 18f) * scale);
-                var color = Plugin.BossIconColor != null
-                    ? Plugin.BossIconColor.Value
-                    : new Color(1.00f, 0.22f, 0.22f, 1.00f);
-                var opacity = Plugin.BossIconOpacity != null ? Plugin.BossIconOpacity.Value : 1f;
-
-                if (Plugin.BossIconGlow != null && Plugin.BossIconGlow.Value)
-                {
-                    var glowStrength = Plugin.BossIconGlowStrength != null
-                        ? Mathf.Clamp01(Plugin.BossIconGlowStrength.Value)
-                        : 0.24f;
-                    var centerY = rect.center.y;
-
-                    var outerPad = 3.0f * scale;
-                    DrawIdentityTexture(
-                        new Rect(x - outerPad, centerY - (size + outerPad * 2f) * 0.5f,
-                            size + outerPad * 2f, size + outerPad * 2f),
-                        bossIcon, WithAlpha(color, alpha * opacity * glowStrength * 0.30f), false);
-
-                    var innerPad = 1.5f * scale;
-                    DrawIdentityTexture(
-                        new Rect(x - innerPad, centerY - (size + innerPad * 2f) * 0.5f,
-                            size + innerPad * 2f, size + innerPad * 2f),
-                        bossIcon, WithAlpha(color, alpha * opacity * glowStrength * 0.55f), false);
-                }
-
-                DrawIdentityTexture(new Rect(x, rect.center.y - size * 0.5f, size, size),
-                    bossIcon, WithAlpha(color, alpha * Mathf.Clamp01(opacity)));
-                x += size;
-            }
-
+            var size = SnapIdentityIconSize((Plugin.FactionIconSize != null ? HudScaleLimits.Clamp(Plugin.FactionIconSize.Value,
+                HudScaleLimits.FactionIconSizeMin, HudScaleLimits.FactionIconSizeMax, 18f) : 18f) * scale);
+            DrawFeedActorIcon(new Rect(x, rect.center.y - size * 0.5f, size, size), icon, faction, boss, role, isFollower, alpha, scale);
+            x += size;
             hasPrevious = true;
         }
 
@@ -1441,25 +1404,9 @@ namespace Dizzlow.ImpactCue
 
         private static float GetWeaponTextWidth(string weapon, float scale)
         {
-            var fontSize = Mathf.RoundToInt(11.2f * scale);
-            _feedNameStyle.fontSize = fontSize;
-            if (_weaponTextWidthFontSize != fontSize)
-            {
-                _weaponTextWidthFontSize = fontSize;
-                WeaponTextWidthCache.Clear();
-            }
-
             weapon = string.IsNullOrWhiteSpace(weapon) ? "WEAPON" : weapon;
-            if (WeaponTextWidthCache.TryGetValue(weapon, out var cached))
-                return cached;
-
-            var pixels = MeasureText(_feedNameStyle, weapon).x + 4f * scale;
-            cached = Mathf.Clamp(pixels, 36f * scale, 220f * scale);
-            if (WeaponTextWidthCache.Count > 128)
-                WeaponTextWidthCache.Clear();
-            WeaponTextWidthCache[weapon] = cached;
-            return cached;
+            var pixels = FeedTextPixels(weapon, Mathf.RoundToInt(11.2f * scale)) + 4f * scale;
+            return Mathf.Clamp(pixels, 36f * scale, 220f * scale);
         }
-
     }
 }

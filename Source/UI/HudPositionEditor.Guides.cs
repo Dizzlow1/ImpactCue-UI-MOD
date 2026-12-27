@@ -70,7 +70,7 @@ namespace Dizzlow.ImpactCue
             var arm = 18f * scale;
             var gap = 4f * scale;
             var thickness = Mathf.Max(1f, scale);
-            var color = new Color(1f, 0.48f, 0.12f, 0.78f);
+            var color = new Color(0.26f, 0.65f, 1f, 0.78f);
             var half = thickness * 0.5f;
 
             DrawSolid(new Rect(center.x - arm, center.y - half, arm - gap, thickness), color);
@@ -85,7 +85,7 @@ namespace Dizzlow.ImpactCue
             var edgeThickness = Mathf.Max(1f, scale * 0.70f);
             var centerThickness = Mathf.Max(1f, scale);
             var edgeColor = new Color(1f, 1f, 1f, 0.16f);
-            var centerColor = new Color(1f, 0.48f, 0.12f, 0.44f);
+            var centerColor = new Color(0.26f, 0.65f, 1f, 0.44f);
 
             DrawHudEditorVerticalGuide(bounds.xMin, edgeThickness, edgeColor);
             DrawHudEditorVerticalGuide(bounds.center.x, centerThickness, centerColor);

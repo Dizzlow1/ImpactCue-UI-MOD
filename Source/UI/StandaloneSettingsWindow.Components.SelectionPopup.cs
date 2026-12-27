@@ -8,12 +8,19 @@ namespace Dizzlow.ImpactCue
 {
     internal static partial class StandaloneSettingsWindow
     {
+        private const float ChoiceRowHeight = 34f;
+
         private static void DrawSelectionPopupButton(ConfigEntryBase entry, object[] values, SelectionValueFormatter formatter)
         {
             if (entry == null)
                 return;
 
             var rect = GUILayoutUtility.GetRect(120f, SettingsUiTheme.Metrics.ControlHeight, GUILayout.ExpandWidth(true), GUILayout.Height(SettingsUiTheme.Metrics.ControlHeight));
+            DrawChoiceAt(rect, entry, values, formatter);
+        }
+
+        private static void DrawChoiceAt(Rect rect, ConfigEntryBase entry, object[] values, SelectionValueFormatter formatter)
+        {
             var hovered = GUI.enabled && Event.current != null && rect.Contains(Event.current.mousePosition);
             var popupOpen = ReferenceEquals(_selectionPopupEntry, entry);
 
@@ -27,8 +34,6 @@ namespace Dizzlow.ImpactCue
                     ? GetInterfaceAccentColor(0.74f)
                     : (hovered ? SettingsUiTheme.Colors.BorderHover : SettingsUiTheme.Colors.BorderSubtle);
                 DrawRoundedPanelApprox(rect, fill, border, SettingsUiTheme.Metrics.RadiusControl);
-                if (popupOpen)
-                    DrawSolidRect(new Rect(rect.x + 2f, rect.y + 8f, 2f, rect.height - 16f), accent);
 
                 var textRect = new Rect(rect.x + 12f, rect.y, rect.width - 40f, rect.height);
                 var currentValue = entry.BoxedValue;
@@ -36,20 +41,9 @@ namespace Dizzlow.ImpactCue
                     FindListIndex(values, currentValue != null ? currentValue.ToString() : string.Empty) < 0)
                     currentValue = string.Empty;
                 var currentLabel = formatter != null ? formatter(entry, currentValue) : (currentValue != null ? currentValue.ToString() : string.Empty);
-                GUI.Label(textRect, currentLabel ?? string.Empty, _dropdownValueStyle ?? _valueLabelStyle);
+                DrawFittedMenuLabel(textRect, currentLabel ?? string.Empty, _dropdownValueStyle ?? _valueLabelStyle);
                 var arrowRect = new Rect(rect.xMax - 26f, rect.y, 18f, rect.height);
-                var oldArrowColor = _arrowButtonStyle.normal.textColor;
-                try
-                {
-                    _arrowButtonStyle.normal.textColor = popupOpen
-                        ? accent
-                        : (hovered ? Color.white : new Color(0.62f, 0.66f, 0.72f, 0.90f));
-                    GUI.Label(arrowRect, popupOpen ? "⌃" : "⌄", _arrowButtonStyle);
-                }
-                finally
-                {
-                    _arrowButtonStyle.normal.textColor = oldArrowColor;
-                }
+                DrawMenuChevron(arrowRect, popupOpen, popupOpen ? accent : SettingsUiTheme.Colors.TextSecondary);
             }
 
             var popupEvent = Event.current;
@@ -81,24 +75,45 @@ namespace Dizzlow.ImpactCue
             for (var i = 0; i < values.Length; i++)
                 _selectionPopupValues.Add(values[i]);
 
+            GUI.FocusControl(null);
+            GUIUtility.keyboardControl = 0;
+            _selectionPopupRectInitialized = true;
+            _selectionPopupScroll = Vector2.zero;
+            if (HudGalleryOpen)
+            {
+                _gallerySince = Time.unscaledTime;
+                _tacticalHudCandidate = -1;
+                _selectionPopupRect = ClassicHudLayout.Gallery(_hudEditorOpen ? _hudEditorRect : _windowRect, Screen.width, Screen.height);
+                return;
+            }
+
             var screenPoint = GUIUtility.GUIToScreenPoint(new Vector2(anchorRect.x, anchorRect.yMax + 6f));
             var crosshairGallery = ReferenceEquals(entry, Plugin.CrosshairPresetEntry);
             var height = crosshairGallery
                 ? Mathf.Min(450f, Mathf.Max(280f, Screen.height - 24f))
-                : Mathf.Min(340f, 10f + _selectionPopupValues.Count * 38f);
+                : Mathf.Min(340f, 16f + _selectionPopupValues.Count * ChoiceRowHeight);
+            height = Mathf.Min(height, Mathf.Max(48f, Screen.height - 16f));
             var width = crosshairGallery
                 ? Mathf.Min(580f, Mathf.Max(360f, Screen.width - 24f))
-                : Mathf.Max(260f, anchorRect.width);
+                : Mathf.Clamp(anchorRect.width, 242f, 440f);
+            width = Mathf.Min(width, Mathf.Max(120f, Screen.width - 16f));
+            screenPoint.x = Mathf.Clamp(screenPoint.x, 8f, Mathf.Max(8f, Screen.width - width - 8f));
+            if (!crosshairGallery)
+            {
+                var selected = _selectionPopupValues.IndexOf(entry.BoxedValue);
+                var rowsHeight = _selectionPopupValues.Count * ChoiceRowHeight;
+                _selectionPopupScroll.y = Mathf.Clamp(selected * ChoiceRowHeight - (height - 16f - ChoiceRowHeight) * .5f, 0f,
+                    Mathf.Max(0, rowsHeight - height + 16f));
+            }
+            if (screenPoint.y + height > Screen.height - 8f && screenPoint.y - anchorRect.height - height > 20f)
+                screenPoint.y -= anchorRect.height + height + 12f;
             _selectionPopupRect = new Rect(screenPoint.x, screenPoint.y, width, height);
             ClampSelectionPopupToScreen();
-            _selectionPopupRectInitialized = true;
-            _selectionPopupScroll = Vector2.zero;
-            GUI.FocusControl(null);
-            GUIUtility.keyboardControl = 0;
         }
 
         private static void CloseSelectionPopup()
         {
+            _tacticalHudCandidate = -1;
             _selectionPopupEntry = null;
             _selectionPopupFormatter = null;
             _selectionPopupValues.Clear();
@@ -130,16 +145,20 @@ namespace Dizzlow.ImpactCue
             if (!_selectionPopupRectInitialized)
                 return;
 
+            if (HudGalleryOpen)
+            {
+                _selectionPopupRect = ClassicHudLayout.Gallery(_hudEditorOpen ? _hudEditorRect : _windowRect, Screen.width, Screen.height);
+                _selectionPopupScroll.y = Mathf.Min(_selectionPopupScroll.y, ClassicHudLayout.GalleryScrollLimit(_selectionPopupRect));
+            }
             ClampSelectionPopupToScreen();
             _selectionPopupRect = GUI.Window(
                 SelectionPopupWindowId,
                 _selectionPopupRect,
-                DrawSelectionPopupWindow,
+                (DrawSelectionPopupWindowCallback ??= (System.Action<int>)DrawSelectionPopupWindow),
                 GUIContent.none,
                 GUIStyle.none);
             ClampSelectionPopupToScreen();
         }
-
 
         private static void ClampSelectionPopupToScreen()
         {
@@ -159,14 +178,16 @@ namespace Dizzlow.ImpactCue
                 return;
 
             var full = new Rect(0f, 0f, _selectionPopupRect.width, _selectionPopupRect.height);
+            if (HudGalleryOpen)
+            {
+                DrawHudGallery(full);
+                return;
+            }
             DrawRoundedPanelApprox(
                 full,
                 new Color(0.027f, 0.031f, 0.040f, 0.995f),
                 new Color(1f, 1f, 1f, 0.055f),
                 8f);
-            DrawSolidRect(
-                new Rect(10f, 1f, full.width - 20f, 2f),
-                GetInterfaceAccentColor(0.78f));
 
             if (ReferenceEquals(_selectionPopupEntry, Plugin.CrosshairPresetEntry))
             {
@@ -175,7 +196,7 @@ namespace Dizzlow.ImpactCue
             }
 
             var viewRect = new Rect(6f, 8f, full.width - 12f, full.height - 16f);
-            var contentHeight = _selectionPopupValues.Count * 38f;
+            var contentHeight = _selectionPopupValues.Count * ChoiceRowHeight;
             var maxScroll = Mathf.Max(0f, contentHeight - viewRect.height);
             _selectionPopupScroll.y = Mathf.Clamp(_selectionPopupScroll.y, 0f, maxScroll);
 
@@ -189,6 +210,11 @@ namespace Dizzlow.ImpactCue
                 e.Use();
             }
 
+            if (maxScroll > 0)
+            {
+                DrawMenuScrollbar(new Rect(viewRect.xMax - 14, viewRect.y, 14, viewRect.height), maxScroll);
+                viewRect.width -= 20;
+            }
             GUI.BeginGroup(viewRect);
             try
             {
@@ -196,8 +222,8 @@ namespace Dizzlow.ImpactCue
                 for (var i = 0; i < _selectionPopupValues.Count; i++)
                 {
                     var candidate = _selectionPopupValues[i];
-                    var y = i * 38f - _selectionPopupScroll.y;
-                    var rowRect = new Rect(0f, y, viewRect.width, 36f);
+                    var y = i * ChoiceRowHeight - _selectionPopupScroll.y;
+                    var rowRect = new Rect(0f, y, viewRect.width, ChoiceRowHeight - 2f);
                     if (rowRect.yMax < -2f || rowRect.y > viewRect.height + 2f)
                         continue;
 
@@ -212,25 +238,19 @@ namespace Dizzlow.ImpactCue
                         DrawRoundedFillApprox(
                             rowRect,
                             selected
-                                ? SettingsUiTheme.Colors.PopupSelectedSurface
+                                ? Color.Lerp(SettingsUiTheme.Colors.ControlSurface, GetInterfaceAccentColor(), .17f)
                                 : SettingsUiTheme.Colors.PopupHoverSurface,
                             4f);
                     if (selected)
-                        DrawSolidRect(new Rect(rowRect.x + 1f, rowRect.y + 7f, 2f, rowRect.height - 14f), GetInterfaceAccentColor(0.92f));
-
-                    if (selected)
-                        GUI.Label(
-                            new Rect(rowRect.x + 10f, rowRect.y, 20f, rowRect.height),
-                            "✓",
-                            _valueLabelStyle);
+                        MenuGlyph(MenuIcon.Check, new Rect(rowRect.x + 9, rowRect.center.y - 9, 18, 18), GetInterfaceAccentColor());
 
                     var candidateLabel = _selectionPopupFormatter != null
                         ? _selectionPopupFormatter(_selectionPopupEntry, candidate)
                         : (candidate != null ? FormatEnumDisplayValue(candidate) : string.Empty);
-                    GUI.Label(
+                    DrawFittedMenuLabel(
                         new Rect(rowRect.x + 34f, rowRect.y, rowRect.width - 44f, rowRect.height),
                         candidateLabel ?? string.Empty,
-                        _valueLabelStyle);
+                        _dropdownValueStyle);
 
                     if (GUI.Button(rowRect, GUIContent.none, GUIStyle.none))
                     {

@@ -6,9 +6,6 @@ namespace Dizzlow.ImpactCue
 {
     internal static partial class CombatIntrospection
     {
-        private static MethodInfo _localizedStringMethod;
-        private static bool _localizedStringMethodResolved;
-        private static object[] _localizedInvokeArguments;
         private static readonly Dictionary<string, string> LocalizationCache =
             new Dictionary<string, string>(StringComparer.Ordinal);
         private const int LocalizationCacheSoftLimit = 512;
@@ -54,7 +51,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             foreach (var memberName in WeaponWrapperMembers)
@@ -86,7 +82,6 @@ namespace Dizzlow.ImpactCue
                 }
                 catch
                 {
-
                 }
             }
 
@@ -261,18 +256,12 @@ namespace Dizzlow.ImpactCue
             var result = string.Empty;
             try
             {
-                var method = ResolveLocalizedStringMethod();
-                if (method != null && _localizedInvokeArguments != null)
-                {
-                    _localizedInvokeArguments[0] = key;
-                    var value = method.Invoke(null, _localizedInvokeArguments) as string;
-                    if (IsUsableWeaponLabel(value) && !string.Equals(value.Trim(), key, StringComparison.Ordinal))
-                        result = value.Trim();
-                }
+                var value = EFT.LocalizationExtensions.Localized(key, (string)null);
+                if (IsUsableWeaponLabel(value) && !string.Equals(value.Trim(), key, StringComparison.Ordinal))
+                    result = value.Trim();
             }
             catch
             {
-
             }
 
             if (string.IsNullOrEmpty(result) && IsUsableWeaponLabel(key))
@@ -282,118 +271,6 @@ namespace Dizzlow.ImpactCue
                 LocalizationCache.Clear();
             LocalizationCache[key] = result;
             return result;
-        }
-
-        private static MethodInfo ResolveLocalizedStringMethod()
-        {
-            if (_localizedStringMethodResolved)
-                return _localizedStringMethod;
-
-            _localizedStringMethodResolved = true;
-
-            try
-            {
-
-                Assembly assemblyCSharp = null;
-                var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-                for (var i = 0; i < assemblies.Length; i++)
-                {
-                    var assembly = assemblies[i];
-                    if (assembly != null && string.Equals(assembly.GetName().Name, "Assembly-CSharp", StringComparison.OrdinalIgnoreCase))
-                    {
-                        assemblyCSharp = assembly;
-                        break;
-                    }
-                }
-
-                if (assemblyCSharp == null)
-                    return null;
-
-                foreach (var type in SafeGetTypes(assemblyCSharp))
-                {
-                    if (type == null || !type.IsAbstract || !type.IsSealed)
-                        continue;
-
-                    MethodInfo[] methods;
-                    try
-                    {
-                        methods = type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-                    }
-                    catch
-                    {
-                        continue;
-                    }
-
-                    for (var m = 0; m < methods.Length; m++)
-                    {
-                        var method = methods[m];
-                        if (!string.Equals(method.Name, "Localized", StringComparison.Ordinal) ||
-                            method.ReturnType != typeof(string) ||
-                            method.IsGenericMethodDefinition ||
-                            !method.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute), false))
-                            continue;
-
-                        var parameters = method.GetParameters();
-                        if (parameters.Length == 0 || parameters[0].ParameterType != typeof(string))
-                            continue;
-
-                        var optionalTail = true;
-                        for (var i = 1; i < parameters.Length; i++)
-                        {
-                            if (!parameters[i].IsOptional)
-                            {
-                                optionalTail = false;
-                                break;
-                            }
-                        }
-
-                        if (!optionalTail)
-                            continue;
-
-                        _localizedStringMethod = method;
-                        _localizedInvokeArguments = new object[parameters.Length];
-                        for (var i = 1; i < parameters.Length; i++)
-                            _localizedInvokeArguments[i] = parameters[i].DefaultValue;
-                        break;
-                    }
-
-                    if (_localizedStringMethod != null)
-                        break;
-                }
-            }
-            catch
-            {
-                _localizedStringMethod = null;
-                _localizedInvokeArguments = null;
-            }
-
-            return _localizedStringMethod;
-        }
-
-        private static IEnumerable<Type> SafeGetTypes(Assembly assembly)
-        {
-            try
-            {
-                return assembly.GetTypes();
-            }
-            catch (ReflectionTypeLoadException ex)
-            {
-                var result = new List<Type>();
-                if (ex.Types != null)
-                {
-                    foreach (var type in ex.Types)
-                    {
-                        if (type != null)
-                            result.Add(type);
-                    }
-                }
-
-                return result;
-            }
-            catch
-            {
-                return Array.Empty<Type>();
-            }
         }
 
         private static bool IsUsableWeaponLabel(string value)
@@ -467,7 +344,6 @@ namespace Dizzlow.ImpactCue
             }
             catch
             {
-
             }
 
             var text = string.Join(" ", probes).ToLowerInvariant();

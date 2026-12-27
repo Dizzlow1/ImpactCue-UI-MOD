@@ -43,7 +43,7 @@ namespace Dizzlow.ImpactCue
             DrawTintedIcon(rect, texture, color);
         }
 
-        private static void DrawWeightFillIcon(Rect rect, float weightKg, float opacity)
+        internal static void DrawWeightFillIcon(Rect rect, float weightKg, float opacity)
         {
             EnsureTacticalIconTextures();
             if (_weightIconTexture == null)
@@ -113,7 +113,7 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-        private static void DrawAmmoIcon(Rect rect, Color color)
+        internal static void DrawAmmoIcon(Rect rect, Color color)
         {
             EnsureTacticalIconTextures();
             DrawTintedIcon(rect, _ammoIconTexture, color);
@@ -128,7 +128,7 @@ namespace Dizzlow.ImpactCue
             DrawTintedIcon(rect, texture, color);
         }
 
-        private static void DrawGrenadeIcon(Rect rect, Color color, GrenadeHudIconKind iconKind)
+        internal static void DrawGrenadeIcon(Rect rect, Color color, GrenadeHudIconKind iconKind)
         {
             EnsureTacticalIconTextures();
             var texture = iconKind == GrenadeHudIconKind.SmokeGas
@@ -465,7 +465,6 @@ namespace Dizzlow.ImpactCue
 
         private static Texture2D BuildFallbackBtrIcon()
         {
-
             return BuildHudIcon(
                 "................",
                 ".......####.....",

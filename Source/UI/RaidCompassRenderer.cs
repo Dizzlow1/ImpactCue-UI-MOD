@@ -520,7 +520,6 @@ namespace Dizzlow.ImpactCue
 
         private static void DrawArcCompassVisual(bool previewing, HudTelemetrySnapshot data, float scale, float opacity, float left, float top, float width, float height, float centerX, float heading, float span, Color baseColor, Color faint, bool infoAbove)
         {
-
             var arcTop = infoAbove ? top + height - 96f * scale : top;
             var arcCenter = new Vector2(centerX, arcTop + 70f * scale);
             var radiusX = width * 0.47f;
@@ -1013,13 +1012,11 @@ namespace Dizzlow.ImpactCue
                 }
                 else if (_autoFlipInfoAbove)
                 {
-
                     if (normalizedCenterY <= 0.52f)
                         _autoFlipInfoAbove = false;
                 }
                 else if (normalizedCenterY >= 0.58f)
                 {
-
                     _autoFlipInfoAbove = true;
                 }
 
@@ -1359,7 +1356,6 @@ namespace Dizzlow.ImpactCue
                     : new Color(0.16f, 0.86f, 0.30f, opacity);
             if (marker.Kind == CompassMarkerKind.Train)
             {
-
                 var arrived = marker.State == CompassMarkerState.Open;
                 return arrived
                     ? new Color(0.16f, 0.86f, 0.30f, opacity)

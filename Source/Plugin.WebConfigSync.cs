@@ -14,6 +14,29 @@ namespace Dizzlow.ImpactCue
         private MethodInfo _configReloadMethod;
         private bool _configReloadUnavailableLogged;
 
+        private ConfigEditSession _editSession;
+
+        internal void OpenConfigEditor()
+        {
+            _editSession ??= new ConfigEditSession(Config, _lastObservedConfigWriteUtc);
+        }
+
+        internal void CloseConfigEditor()
+        {
+            var editing = _editSession;
+            if (editing == null) return;
+            try { editing.Dispose(); }
+            catch (Exception ex) { Log?.LogWarning("Settings save failed: " + ex.Message); }
+            finally { _editSession = null; }
+        }
+
+        private void WriteSettings()
+        {
+            if (_editSession == null) Config.Save();
+            else if (!_editSession.Flush()) return;
+            CaptureCurrentConfigFileStamp();
+        }
+
         private void InitializeExternalConfigSync()
         {
             try
@@ -40,9 +63,13 @@ namespace Dizzlow.ImpactCue
 
             _nextExternalConfigReloadProbe = Time.unscaledTime + ExternalConfigReloadProbeInterval;
 
-            if (StandaloneSettingsWindow.IsOpen || StandaloneSettingsWindow.IsHudEditorPanelOpen ||
-                IsConfigWriteBatchActive)
+            if (IsConfigWriteBatchActive) return;
+            if (_editSession != null)
+            {
+                try { WriteSettings(); }
+                catch (Exception ex) { Log?.LogWarning("Settings save deferred: " + ex.Message); }
                 return;
+            }
 
             string path;
             try

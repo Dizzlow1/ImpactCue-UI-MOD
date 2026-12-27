@@ -53,8 +53,13 @@ namespace Dizzlow.ImpactCue
 
         private static void DrawBool(ConfigEntryBase entry)
         {
-            var value = entry.BoxedValue is bool b && b;
             var row = GUILayoutUtility.GetRect(96f, SettingsUiTheme.Metrics.ControlHeight, F10ToggleLayoutOptions);
+            DrawToggleAt(entry, row, false);
+        }
+
+        private static void DrawToggleAt(ConfigEntryBase entry, Rect row, bool wholeRow)
+        {
+            var value = entry.BoxedValue is bool b && b;
             var toggleRect = new Rect(
                 row.xMax - SettingsUiTheme.Metrics.ToggleWidth - 2f,
                 row.center.y - SettingsUiTheme.Metrics.ToggleHeight * 0.5f,
@@ -62,7 +67,9 @@ namespace Dizzlow.ImpactCue
                 SettingsUiTheme.Metrics.ToggleHeight);
             var key = GetEntryAnimationKey(ToggleAnimationKeyCache, entry, "toggle:");
             var currentEvent = Event.current;
-            var hovered = GUI.enabled && currentEvent != null && toggleRect.Contains(currentEvent.mousePosition);
+            var target = wholeRow ? row :
+                new Rect(row.xMax - 42f, row.y, 42f, row.height);
+            var hovered = GUI.enabled && currentEvent != null && target.Contains(currentEvent.mousePosition);
             var anim = GetAnimatedButtonValue(
                 ButtonSelectionAnimations,
                 key,
@@ -76,36 +83,31 @@ namespace Dizzlow.ImpactCue
 
             if (currentEvent == null || currentEvent.type == EventType.Repaint)
             {
-                var off = SettingsUiTheme.Colors.ToggleOff;
-                var on = GetInterfaceAccentColor(0.96f);
-                var trackColor = Color.Lerp(off, on, anim);
-                trackColor = Color.Lerp(trackColor, Color.white, hover * 0.045f);
-                if (!GUI.enabled)
-                    trackColor = Color.Lerp(trackColor, SettingsUiTheme.Colors.SurfacePressed, 0.40f);
-                var toggleBorder = Color.Lerp(
-                    SettingsUiTheme.Colors.BorderSubtle,
-                    GetInterfaceAccentColor(0.50f),
-                    Mathf.Clamp01(anim * 0.50f + hover * 0.34f));
-                DrawRoundedPanelApprox(
-                    toggleRect,
-                    trackColor,
-                    toggleBorder,
-                    SettingsUiTheme.Metrics.ToggleHeight * 0.5f);
-
-                const float knobSize = SettingsUiTheme.Metrics.ToggleKnobSize;
-                var left = toggleRect.x + 2f;
-                var right = toggleRect.xMax - knobSize - 2f;
-                var knobX = Mathf.Lerp(left, right, anim);
-                var knobRect = new Rect(knobX, toggleRect.center.y - knobSize * 0.5f, knobSize, knobSize);
-                var knobColor = Color.Lerp(
-                    SettingsUiTheme.Colors.ToggleKnobOff,
-                    SettingsUiTheme.Colors.ToggleKnobOn,
-                    anim);
-                DrawRoundedPanelApprox(knobRect, knobColor, new Color(0f, 0f, 0f, 0.28f), 4f);
+                DrawSwitchTrack(toggleRect, anim, hover, GetInterfaceAccentColor());
             }
 
-            if (GUI.Button(toggleRect, GUIContent.none, GUIStyle.none))
+            if (GUI.Button(target, GUIContent.none, GUIStyle.none))
                 entry.BoxedValue = !value;
+        }
+
+        private static void DrawSwitchTrack(Rect track, float progress, float hover, Color on)
+        {
+            var t = Mathf.SmoothStep(0f, 1f, progress);
+            var fill = Color.Lerp(SettingsUiTheme.Colors.ToggleOff, on, t);
+            var knob = Color.Lerp(SettingsUiTheme.Colors.ToggleKnobOff, SettingsUiTheme.Colors.ToggleKnobOn, t);
+            fill = Color.Lerp(fill, Color.white, hover * .065f);
+            if (!GUI.enabled)
+            {
+                fill = Color.Lerp(fill, SettingsUiTheme.Colors.SurfacePressed, .38f);
+                knob.a = .65f;
+            }
+
+            const float size = SettingsUiTheme.Metrics.ToggleKnobSize;
+            var pad = (track.height - size) * .5f;
+            var x = Mathf.Lerp(track.x + pad, track.xMax - size - pad, t);
+            var thumb = new Rect(x, track.y + pad, size, size);
+            GUI.DrawTexture(track, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, fill, 0f, track.height * .5f);
+            GUI.DrawTexture(thumb, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 1f, knob, 0f, size * .5f);
         }
 
         private static void EnsureControlImageTextures()
@@ -181,6 +183,11 @@ namespace Dizzlow.ImpactCue
                 84f,
                 SettingsUiTheme.Metrics.SliderHeight,
                 F10SliderLayoutOptions);
+            return DrawRangeAt(rect, entry, value, min, max);
+        }
+
+        private static float DrawRangeAt(Rect rect, ConfigEntryBase entry, float value, float min, float max, bool showDefault = true)
+        {
             var inputRect = new Rect(rect.x, rect.y + 2f, rect.width, rect.height - 4f);
             var currentEvent = Event.current;
             if (GUI.enabled &&
@@ -212,7 +219,8 @@ namespace Dizzlow.ImpactCue
             var newValue = GUI.HorizontalSlider(inputRect, value, min, max, _cleanSliderStyle, _cleanSliderThumbStyle);
             var track = new Rect(rect.x + 2f, rect.center.y - 3f, Mathf.Max(10f, rect.width - 4f), 6f);
             var t = Mathf.Abs(max - min) > 0.00001f ? Mathf.Clamp01((newValue - min) / (max - min)) : 0f;
-            var hasDefault = TryGetSliderDefaultValue(entry, min, max, out var defaultValue);
+            var defaultValue = min;
+            var hasDefault = showDefault && TryGetSliderDefaultValue(entry, min, max, out defaultValue);
             var defaultT = hasDefault && Mathf.Abs(max - min) > 0.00001f
                 ? Mathf.Clamp01((defaultValue - min) / (max - min))
                 : 0f;
@@ -233,11 +241,12 @@ namespace Dizzlow.ImpactCue
                 if (hasDefault)
                 {
                     var defaultX = Mathf.Lerp(track.x, track.xMax, defaultT);
-                    var defaultMarker = new Rect(Mathf.Round(defaultX - 1f), track.y - 3f, 2f, track.height + 6f);
+                    var defaultMarker = new Rect(Mathf.Round(defaultX - 2f), track.center.y - 2f, 4f, 4f);
                     DrawRoundedFillApprox(defaultMarker, new Color(0.92f, 0.94f, 0.98f, 0.52f), 1f);
                 }
 
-                const float thumbSize = 14f;
+                var active = ReferenceEquals(_activeSliderConfigEntry, entry);
+                var thumbSize = active ? 18f : GUI.enabled && rect.Contains(Event.current.mousePosition) ? 16f : 14f;
                 var thumbX = Mathf.Lerp(track.x, track.xMax, t) - thumbSize * 0.5f;
                 thumbX = Mathf.Clamp(thumbX, track.x - 1f, track.xMax - thumbSize + 1f);
                 var thumbRect = new Rect(thumbX, rect.center.y - thumbSize * 0.5f, thumbSize, thumbSize);
@@ -252,6 +261,7 @@ namespace Dizzlow.ImpactCue
             {
                 var defaultX = Mathf.Lerp(track.x, track.xMax, defaultT);
                 var hoverRect = new Rect(defaultX - 7f, rect.y, 14f, rect.height);
+                if (!GUI.enabled || !hoverRect.Contains(currentEvent.mousePosition) || currentEvent.type != EventType.Repaint) return newValue;
                 var defaultLabel = LocalizationManager.GetUiText("settings.context.default_value", "Default");
                 var defaultText = TruncateSettingContextValue(GetEntryDefaultDisplayValue(entry), 22);
                 SliderDefaultTooltipContent.text = string.Empty;
@@ -261,7 +271,6 @@ namespace Dizzlow.ImpactCue
 
             return newValue;
         }
-
 
         private static bool TryGetSliderDefaultValue(ConfigEntryBase entry, float min, float max, out float value)
         {

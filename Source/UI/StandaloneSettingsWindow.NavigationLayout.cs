@@ -13,7 +13,7 @@ namespace Dizzlow.ImpactCue
             Bottom
         }
 
-        private const float HorizontalNavigationHeight = 82f;
+        private const float HorizontalNavigationHeight = 74f;
         private const float NavigationContentGap = 16f;
         private static bool _navigationDockDragging;
         private static Vector2 _navigationDockDragMouse;
@@ -109,17 +109,17 @@ namespace Dizzlow.ImpactCue
                 }
             }
 
-            var maxControlWidth = Mathf.Max(170f, contentRect.width - 320f);
-            _controlColumnWidth = Mathf.Clamp(_controlColumnWidth, 170f, maxControlWidth);
-
             DrawNavigationPanel(navigationRect, dock);
-            GUILayout.BeginArea(navigationRect);
+            var categoryArea = navigationRect;
+            if (dock == NavigationDock.Left || dock == NavigationDock.Right) categoryArea.height -= 56f;
+            else categoryArea.width -= 56f;
+            GUILayout.BeginArea(categoryArea);
             try
             {
                 if (dock == NavigationDock.Left || dock == NavigationDock.Right)
                     DrawCategorySidebar();
                 else
-                    DrawCategoryHorizontal(navigationRect.width);
+                    DrawCategoryHorizontal(categoryArea.width);
             }
             finally
             {
@@ -128,7 +128,9 @@ namespace Dizzlow.ImpactCue
 
             DrawDeveloperShortcutOverlay(navigationRect, dock);
 
-            DrawContentPanel(contentRect);
+            contentRect = DrawSubcategoryBar(contentRect);
+            var maxControlWidth = Mathf.Max(170f, contentRect.width - 320f);
+            _controlColumnWidth = Mathf.Clamp(_controlColumnWidth, 170f, maxControlWidth);
             GUILayout.BeginArea(contentRect);
             try
             {
@@ -151,10 +153,11 @@ namespace Dizzlow.ImpactCue
                 GUILayout.EndArea();
             }
 
+            DrawPageTransition(contentRect);
             if (dock == NavigationDock.Left || dock == NavigationDock.Right)
                 HandleNavigationSplitter(navigationRect, dock, bodyTop, bodyHeight);
 
-            if (!ShouldUseTwoColumnSettings(contentRect.width))
+            if (!(_selectedMajorCategory == SettingsMajorCategoryId.TacticalHud && _selectedCategory == "hud_general" && string.IsNullOrWhiteSpace(_search)) && !ShouldUseTwoColumnSettings(contentRect.width))
                 HandleControlSplitter(contentRect, contentRect.y, contentRect.height);
 
             HandleNavigationDockDrag(navigationRect, dock, fullRect);
@@ -163,13 +166,12 @@ namespace Dizzlow.ImpactCue
 
         private static void DrawNavigationPanel(Rect rect, NavigationDock dock)
         {
-            DrawRoundedPanelApprox(
-                new Rect(rect.x - 4f, rect.y - 4f, rect.width + 8f, rect.height + 8f),
-                SettingsUiTheme.Colors.SidebarSurface,
-                new Color(1f, 1f, 1f, 0.060f),
-                SettingsUiTheme.Metrics.RadiusCard);
-
+            DrawRoundedFillApprox(new Rect(rect.x - 4f, rect.y - 4f, rect.width + 8f, rect.height + 8f),
+                SettingsUiTheme.Colors.SidebarSurface, SettingsUiTheme.Metrics.RadiusCard);
         }
+
+        private static int _horizontalPage;
+        private static SettingsMajorCategoryId _lastHorizontalCategory = SettingsMajorCategoryId.None;
 
         private static void DrawCategoryHorizontal(float width)
         {
@@ -178,14 +180,7 @@ namespace Dizzlow.ImpactCue
             try
             {
                 GUILayout.Space(10f);
-                GUILayout.Label(
-                    LocalizationManager.GetUiText("settings.navigation.title", "NAVIGATION"),
-                    _sectionCaptionStyle,
-                    GUILayout.Width(98f));
-                GUILayout.Label(
-                    LocalizationManager.GetUiText("settings.navigation.drag_hint", "DRAG TO DOCK"),
-                    _smallStyle,
-                    GUILayout.Width(120f));
+                GUILayout.Label(MenuLabel("Drag to dock", "ドラッグで移動"), _sectionCaptionStyle, GUILayout.Width(212f));
                 GUILayout.FlexibleSpace();
             }
             finally
@@ -197,31 +192,43 @@ namespace Dizzlow.ImpactCue
             GUILayout.BeginHorizontal();
             try
             {
-                GUILayout.Space(8f);
-                for (var i = 0; i < MajorCategories.Count; i++)
+                var count = MajorCategories.Count;
+                if (count > 0 && MajorCategories[count - 1] == SettingsMajorCategoryId.Developer) count--;
+                count = Mathf.Min(count, MenuSections.Order.Length);
+                var perPage = Mathf.Max(1, Mathf.FloorToInt((width - 106f) / (140f * GetInterfaceFontScale() + 5f)));
+                var pages = Mathf.Max(1, (count + perPage - 1) / perPage);
+                if (_lastHorizontalCategory != _selectedMajorCategory)
                 {
-                    var category = MajorCategories[i];
-                    if (category == SettingsMajorCategoryId.Developer)
-                        continue;
-
-                    var label = SettingsMetadataCatalog.GetMajorCategoryLabel(category);
-                    var selected = category == _selectedMajorCategory;
-                    if (DrawNavigationButton(
-                        label,
-                        selected,
-                        "dock-" + category,
-                        36f,
-                        true,
-                        0f,
-                        category))
-                    {
-                        ActivateMajorCategory(category);
-                    }
-
-                    if (i < MajorCategories.Count - 1)
-                        GUILayout.Space(5f);
+                    _lastHorizontalCategory = _selectedMajorCategory;
+                    _horizontalPage = Mathf.Max(0, MajorCategories.IndexOf(_selectedMajorCategory)) / perPage;
                 }
-                GUILayout.Space(8f);
+                _horizontalPage = Mathf.Clamp(_horizontalPage, 0, pages - 1);
+                var first = _horizontalPage * perPage;
+                GUILayout.Space(8);
+                if (pages > 1 && DrawSubcategoryScrollArrow(MenuIcon.ChevronLeft, true, "dock:left", 34, 32))
+                    _horizontalPage = (_horizontalPage + pages - 1) % pages;
+                int visible = Mathf.Min(perPage, count - first);
+                if (pages > 1) GUILayout.Space(5);
+                if (visible > 0)
+                {
+                    var strip = GUILayoutUtility.GetRect(80f, 32f, GUILayout.ExpandWidth(true), GUILayout.Height(32f));
+                    if (Event.current.type == EventType.Repaint)
+                        DrawSolidRect(new Rect(strip.x, strip.yMax - 3f, strip.width, 6f), SettingsUiTheme.Colors.FolderSurface);
+                    for (int i = 0; i < visible; i++)
+                    {
+                        var category = MajorCategories[first + i];
+                        float left = Mathf.Round(strip.width * i / visible);
+                        float right = Mathf.Round(strip.width * (i + 1) / visible);
+                        var tab = new Rect(strip.x + left, strip.y, right - left, strip.height - 3f);
+                        if (DrawNavigationControl(tab, SettingsMetadataCatalog.GetMajorCategoryLabel(category),
+                            category == _selectedMajorCategory, "dock-" + category, true, category))
+                            ActivateMajorCategory(category);
+                    }
+                }
+                if (pages > 1) GUILayout.Space(5);
+                if (pages > 1 && DrawSubcategoryScrollArrow(MenuIcon.ChevronRight, true, "dock:right", 34, 32))
+                    _horizontalPage = (_horizontalPage + 1) % pages;
+                GUILayout.Space(8);
             }
             finally
             {
@@ -231,13 +238,15 @@ namespace Dizzlow.ImpactCue
 
         private static void ActivateMajorCategory(SettingsMajorCategoryId category)
         {
-            CloseWhatsNew();
             CloseInterfacePreferences();
             CloseSelectionPopup();
             _search = string.Empty;
+            _directSearchEntry = _pendingSearchFocusEntry = null;
             _searchSuggestionsDirty = true;
             _searchResultsDirty = true;
             GUI.FocusControl(null);
+            _tacticalHudCandidate = -1;
+            _pendingHudDetails = false;
             _selectedMajorCategory = category;
             RefreshSubcategories();
             _subCategoryCenterPending = true;
@@ -265,7 +274,7 @@ namespace Dizzlow.ImpactCue
                 return;
 
             var controlId = GUIUtility.GetControlID(0x5174, FocusType.Passive);
-            var blocked = _whatsNewOpen || _interfacePreferencesOpen || HasOpenColorPicker || HasOpenSettingContextMenu || HasOpenSelectionPopup;
+            var blocked = _profilesOpen || _interfacePreferencesOpen || HasOpenColorPicker || HasOpenSettingContextMenu || HasOpenSelectionPopup;
             if (blocked)
             {
                 if (GUIUtility.hotControl == controlId)
@@ -395,14 +404,13 @@ namespace Dizzlow.ImpactCue
                 ? navigationRect.xMax + NavigationContentGap * 0.5f
                 : navigationRect.x - NavigationContentGap * 0.5f;
             var rect = new Rect(splitterX - 6f, top + 4f, 12f, Mathf.Max(20f, height - 12f));
-            DrawSolidRect(new Rect(splitterX, rect.y, 1f, rect.height), new Color(1f, 1f, 1f, 0.07f));
 
             var e = Event.current;
             if (e == null)
                 return;
 
             var controlId = GUIUtility.GetControlID(0x5173, FocusType.Passive);
-            var interactionBlocked = _whatsNewOpen || _interfacePreferencesOpen || HasOpenColorPicker || HasOpenSettingContextMenu || HasOpenSelectionPopup;
+            var interactionBlocked = _profilesOpen || _interfacePreferencesOpen || HasOpenColorPicker || HasOpenSettingContextMenu || HasOpenSelectionPopup;
             if (interactionBlocked)
             {
                 if (GUIUtility.hotControl == controlId)
@@ -437,44 +445,46 @@ namespace Dizzlow.ImpactCue
             }
         }
 
+        private static readonly NavigationDock[] DockChoices =
+            { NavigationDock.Left, NavigationDock.Top, NavigationDock.Right, NavigationDock.Bottom };
+
         private static void DrawNavigationPlacementPreferenceControl()
         {
             var current = GetNavigationPlacement();
-            DrawNavigationPlacementPreferenceRow(current, NavigationDock.Left, NavigationDock.Top);
-            GUILayout.Space(4f);
-            DrawNavigationPlacementPreferenceRow(current, NavigationDock.Right, NavigationDock.Bottom);
-        }
-
-        private static void DrawNavigationPlacementPreferenceRow(
-            NavigationDock current,
-            NavigationDock first,
-            NavigationDock second)
-        {
-            GUILayout.BeginHorizontal();
-            try
+            var row = GUILayoutUtility.GetRect(160f, 72f, GUILayout.ExpandWidth(true), GUILayout.Height(72f));
+            float width = (row.width - 18f) * .25f;
+            for (int i = 0; i < DockChoices.Length; i++)
             {
-                DrawNavigationPlacementPreferenceButton(current, first);
-                GUILayout.Space(4f);
-                DrawNavigationPlacementPreferenceButton(current, second);
-            }
-            finally
-            {
-                GUILayout.EndHorizontal();
-            }
-        }
-
-        private static void DrawNavigationPlacementPreferenceButton(NavigationDock current, NavigationDock dock)
-        {
-            var selected = current == dock;
-            var key = "settings.navigation." + dock.ToString().ToLowerInvariant();
-            var label = LocalizationManager.GetUiText(key, dock.ToString().ToUpperInvariant());
-            if (DrawActionButton(
-                (selected ? "• " : string.Empty) + label,
-                selected ? ActionButtonKind.Primary : ActionButtonKind.Standard,
-                32f,
-                "interface:navigation:" + dock))
-            {
-                SetNavigationPlacement(dock, true);
+                var dock = DockChoices[i];
+                var rect = new Rect(row.x + i * (width + 6f), row.y, width, row.height);
+                bool active = current == dock;
+                if (Event.current.type == EventType.Repaint)
+                {
+                    var accent = GetInterfaceAccentColor();
+                    var surface = GUI.enabled && rect.Contains(Event.current.mousePosition)
+                        ? SettingsUiTheme.Colors.ControlSurfaceHover : SettingsUiTheme.Colors.ControlSurface;
+                    DrawRoundedPanelApprox(rect, active ? Color.Lerp(surface, accent, .17f) : surface,
+                        active ? accent : SettingsUiTheme.Colors.BorderSubtle, 8f);
+                    float w = Mathf.Min(44f, width - 10f);
+                    var screen = new Rect(rect.center.x - w * .5f, rect.y + 11f, w, 30f);
+                    DrawRoundedFillApprox(screen, SettingsUiTheme.Colors.WindowSurface, 4f);
+                    var bar = new Rect(screen.x + 3f, screen.y + 3f, screen.width - 6f, 24f);
+                    if (dock == NavigationDock.Top || dock == NavigationDock.Bottom)
+                    {
+                        bar.height = 6f;
+                        if (dock == NavigationDock.Bottom) bar.y = screen.yMax - 9f;
+                    }
+                    else
+                    {
+                        bar.width = 9f;
+                        if (dock == NavigationDock.Right) bar.x = screen.xMax - 12f;
+                    }
+                    DrawRoundedFillApprox(bar, active ? accent : SettingsUiTheme.Colors.TextSecondary, 2f);
+                    var name = LocalizationManager.GetUiText("settings.navigation." + dock.ToString().ToLowerInvariant(), dock.ToString());
+                    DrawFittedMenuLabel(new Rect(rect.x + 2f, rect.y + 44f, width - 4f, 24f), name, _tabCenteredTextStyle);
+                }
+                if (GUI.Button(rect, GUIContent.none, GUIStyle.none) && !active)
+                    SetNavigationPlacement(dock, true);
             }
         }
 

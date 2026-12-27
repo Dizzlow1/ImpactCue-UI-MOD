@@ -1,3 +1,4 @@
+using EFT;
 using UnityEngine;
 
 namespace Dizzlow.ImpactCue
@@ -27,18 +28,20 @@ namespace Dizzlow.ImpactCue
 
         private static bool CrosshairPreviewActive => Time.unscaledTime < _crosshairPreviewUntil;
 
-        private static void DrawCrosshair()
+        private static void DrawCrosshair(bool previewing)
         {
-            var forcedPreview = CrosshairPreviewActive;
+            var forcedPreview = CrosshairPreviewActive ||
+                (previewing && Plugin.CrosshairEnabled.Value);
             if (!forcedPreview && (Plugin.CrosshairEnabled == null || !Plugin.CrosshairEnabled.Value))
                 return;
 
             if (!forcedPreview && !HudTelemetryRuntime.CanRenderTacticalHudNow)
                 return;
 
+            Player player = null;
             if (!forcedPreview)
             {
-                var player = CombatIntrospection.GetLocalPlayer();
+                player = CombatIntrospection.GetLocalPlayer();
                 if (player != null)
                 {
                     var scoped = CombatIntrospection.IsScoped(player);
@@ -60,8 +63,11 @@ namespace Dizzlow.ImpactCue
             var yOffset = Plugin.CrosshairOffsetY != null ? Plugin.CrosshairOffsetY.Value * resolutionScale : 0f;
             var center = new Vector2(Screen.width * 0.5f + xOffset, Screen.height * 0.5f + yOffset);
 
+            if (!forcedPreview && Plugin.FollowMuzzle.Value && CrosshairTargetDetector.TryMuzzlePoint(player, out var position))
+                center = position + new Vector2(xOffset, yOffset);
+
             var configuredColor = Plugin.CrosshairColor != null ? Plugin.CrosshairColor.Value : Color.white;
-            if (Plugin.CrosshairEnemyColorChangeEnabled != null &&
+            if (!forcedPreview && Plugin.CrosshairEnemyColorChangeEnabled != null &&
                 Plugin.CrosshairEnemyColorChangeEnabled.Value &&
                 CrosshairTargetDetector.IsEnemyUnderCrosshair(center))
             {

@@ -19,9 +19,29 @@ namespace Dizzlow.ImpactCue
             internal long WriteTicks = -1L;
             internal float NextCheckAt;
             internal bool Attempted;
+            internal bool Mask;
         }
 
-        private static readonly CacheState[] Cache = new CacheState[(int)CustomFactionIconKind.Boss + 1];
+        private const int Shield = (int)CustomFactionIconKind.Boss + 1;
+        private static readonly string[] RankFiles = { "level-1.png", "level-10.png", "level-20.png", "level-30.png", "level-40.png", "level-50.png", "level-60.png", "level-70.png", "level-80.png", "level-90.png", "level-100.png" };
+        private static readonly CacheState[] Cache = new CacheState[Shield + 2 + RankFiles.Length];
+
+        internal static Texture2D ArmorIcon(bool broken)
+        {
+            if (broken)
+            {
+                var texture = GetSlotTexture((CustomFactionIconKind)(Cache.Length - 1), "armor-break.png");
+                if (texture != null) return texture;
+            }
+            return GetSlotTexture((CustomFactionIconKind)Shield, "armor.png");
+        }
+
+        internal static Texture2D LevelIcon(int level)
+        {
+            if (level <= 0 || !Plugin.LevelIcons.Value) return null;
+            var index = Math.Min(level / 10, RankFiles.Length - 1);
+            return GetSlotTexture((CustomFactionIconKind)(Shield + 1 + index), RankFiles[index]);
+        }
         private static string[] DiscoveredFileOptions = Array.Empty<string>();
         internal static string DirectoryPath { get; private set; } = string.Empty;
 
@@ -144,10 +164,12 @@ namespace Dizzlow.ImpactCue
                 Cache[index] = state = new CacheState();
 
             var fileName = (selection ?? string.Empty).Trim();
-            if (!string.Equals(state.FileName, fileName, StringComparison.Ordinal))
+            var mask = index < Shield && !Plugin.CustomFactionIconsPreserveColors.Value;
+            if (mask != state.Mask || !string.Equals(state.FileName, fileName, StringComparison.Ordinal))
             {
                 ReleaseTexture(state);
                 state.FileName = fileName;
+                state.Mask = mask;
                 state.Length = -1L;
                 state.WriteTicks = -1L;
                 state.NextCheckAt = 0f;
@@ -193,9 +215,18 @@ namespace Dizzlow.ImpactCue
                     filterMode = FilterMode.Bilinear,
                     hideFlags = HideFlags.HideAndDontSave
                 };
-                if (!ImageConversion.LoadImage(pending, bytes, true) || pending.width != width || pending.height != height)
+                if (!ImageConversion.LoadImage(pending, bytes, !mask) || pending.width != width || pending.height != height)
                     return null;
 
+                if (mask)
+                {
+                    var pixels = pending.GetPixels32();
+                    var span = pixels.AsSpan();
+                    for (var i = 0; i < span.Length; i++)
+                        span[i] = new Color32(255, 255, 255, span[i].a);
+                    pending.SetPixels32(pixels);
+                    pending.Apply(false, true);
+                }
                 state.Texture = pending;
                 pending = null;
                 return state.Texture;
@@ -233,12 +264,21 @@ namespace Dizzlow.ImpactCue
             }
         }
 
+        internal static bool IsMask(Texture texture)
+        {
+            if (!Plugin.MatchNameColor.Value || Plugin.CustomFactionIconsPreserveColors.Value || texture == null)
+                return false;
+            for (var i = 1; i < Shield; i++)
+                if (Cache[i]?.Mask == true && ReferenceEquals(Cache[i].Texture, texture)) return true;
+            return false;
+        }
+
         internal static Color ResolveTint(Texture2D texture, Color color)
         {
-            if (texture == null || Plugin.CustomFactionIconsPreserveColors == null || !Plugin.CustomFactionIconsPreserveColors.Value)
+            if (texture == null)
                 return color;
             for (var i = 1; i < Cache.Length; i++)
-                if (Cache[i] != null && ReferenceEquals(Cache[i].Texture, texture))
+                if (Cache[i] != null && !Cache[i].Mask && ReferenceEquals(Cache[i].Texture, texture))
                     return new Color(1f, 1f, 1f, color.a);
             return color;
         }
@@ -247,12 +287,13 @@ namespace Dizzlow.ImpactCue
         {
             if (Plugin.CustomFactionIconsEnabled == null || !Plugin.CustomFactionIconsEnabled.Value)
                 return;
-            for (var i = 1; i < Cache.Length; i++)
+            for (var i = 1; i < Shield; i++)
                 GetPreviewTexture((CustomFactionIconKind)i);
         }
 
         internal static void Reload()
         {
+            NativeLevelIcon.Clear();
             RefreshFileOptions();
             for (var i = 1; i < Cache.Length; i++)
                 Cache[i] = ResetSlot(Cache[i]);

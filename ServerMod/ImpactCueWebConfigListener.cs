@@ -35,8 +35,7 @@ public sealed class ImpactCueWebConfigListener : IHttpListener
 
     public bool CanHandle(HttpContext context)
     {
-        var path = context.Request.Path.Value ?? string.Empty;
-        if (!path.StartsWith(RootPath, StringComparison.OrdinalIgnoreCase))
+        if (!context.Request.Path.StartsWithSegments(RootPath, StringComparison.OrdinalIgnoreCase))
             return false;
 
         return HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsPost(context.Request.Method);
@@ -504,7 +503,6 @@ internal static partial class ImpactCueConfigParser
             entry.AcceptableValues.Add(string.Empty);
             foreach (var fileName in discovered)
                 AddCustomFactionIconFileOption(entry.AcceptableValues, fileName);
-
         }
     }
 

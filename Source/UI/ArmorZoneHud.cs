@@ -68,7 +68,7 @@ namespace Dizzlow.ImpactCue
                     {
                         stream.CopyTo(bytes);
                         texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                        if (!texture.LoadImage(bytes.ToArray(), true)) throw new InvalidDataException(name);
+                        if (!ImageConversion.LoadImage(texture, bytes.ToArray(), true)) throw new InvalidDataException(name);
                     }
                 }
                 texture.filterMode = FilterMode.Bilinear;
@@ -138,7 +138,7 @@ namespace Dizzlow.ImpactCue
             finally { ArmorDurabilityCounter.ReleaseScratch(); }
         }
 
-        private static void Clear()
+        internal static void Clear()
         {
             if (ReferenceEquals(_player, null) && !_valid && _nextPoll == 0f) return;
             Array.Clear(Zones, 0, Zones.Length);
@@ -154,7 +154,7 @@ namespace Dizzlow.ImpactCue
         internal static float LastFrontScale { get; private set; } = 1f;
         internal static float LastBackScale { get; private set; } = 1f;
 
-        internal static bool Draw(bool editing, float screenScale, out Rect bounds, out float scale)
+        internal static bool Draw(bool editing, bool previewing, float screenScale, out Rect bounds, out float scale)
         {
             bounds = default;
             scale = 1f;
@@ -164,8 +164,8 @@ namespace Dizzlow.ImpactCue
             LastBackScale = 1f;
             if (Event.current == null ||
                 Plugin.ArmorZonesEnabled == null || (!editing && !Plugin.ArmorZonesEnabled.Value) ||
-                !Plugin.ImpactCueEnabled.Value) return false;
-            if (!editing && (HudTelemetryRuntime.HudSuppressed || !HudTelemetryRuntime.CanRenderTacticalHudNow))
+                (!previewing && !Plugin.ImpactCueEnabled.Value)) return false;
+            if (!previewing && (HudTelemetryRuntime.HudSuppressed || !HudTelemetryRuntime.CanRenderTacticalHudNow))
                 return false;
 
             bool showFront = Plugin.ArmorZonesFront == null || Plugin.ArmorZonesFront.Value;
@@ -226,7 +226,7 @@ namespace Dizzlow.ImpactCue
                         float alpha = Plugin.GlobalHudOpacity.Value * Plugin.ArmorZonesBackOpacity.Value;
                         DrawFigure(new Rect(LastBackBounds.x, LastBackBounds.y, LastBackBounds.width, 140f * backScale), true, alpha, backScale, true, showLabels);
                     }
-                    DrawStatus(bounds, editing, showStatus, Plugin.GlobalHudOpacity.Value);
+                    DrawStatus(bounds, previewing, showStatus, Plugin.GlobalHudOpacity.Value);
                 }
                 finally { GUI.color = previous; }
                 return true;
@@ -264,7 +264,7 @@ namespace Dizzlow.ImpactCue
                     DrawFigure(new Rect(LastFrontBounds.x, LastFrontBounds.y, width, height), false, alpha, scale, true, showLabels);
                 if (showBack)
                     DrawFigure(new Rect(LastBackBounds.x, LastBackBounds.y, width, height), true, alpha, scale, true, showLabels);
-                DrawStatus(bounds, editing, showStatus, alpha);
+                DrawStatus(bounds, previewing, showStatus, alpha);
             }
             finally { GUI.color = oldColor; }
             return true;

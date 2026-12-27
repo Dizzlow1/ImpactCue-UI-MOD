@@ -381,26 +381,56 @@ namespace Dizzlow.ImpactCue
             try
             {
                 ResetKillFeedPosition();
-                ResetKillFeedElementLayout();
-                ResetHitMarkerPosition();
-                ResetArmorHitIconLayout();
-                ResetDamagePosition();
-                ResetPlayerStatusPosition();
-                ResetStatusElementLayout();
-                ResetCurrentWeaponHudPosition();
-                ResetMagazineHudLayout();
-                if (ArmorZonesX != null) ArmorZonesX.Value = (float)ArmorZonesX.DefaultValue;
-                if (ArmorZonesY != null) ArmorZonesY.Value = (float)ArmorZonesY.DefaultValue;
-                if (ArmorZonesScale != null) ArmorZonesScale.Value = (float)ArmorZonesScale.DefaultValue;
-                if (ArmorZonesFrontX != null) ArmorZonesFrontX.Value = (float)ArmorZonesFrontX.DefaultValue;
-                if (ArmorZonesFrontY != null) ArmorZonesFrontY.Value = (float)ArmorZonesFrontY.DefaultValue;
-                if (ArmorZonesFrontScale != null) ArmorZonesFrontScale.Value = (float)ArmorZonesFrontScale.DefaultValue;
-                if (ArmorZonesBackX != null) ArmorZonesBackX.Value = (float)ArmorZonesBackX.DefaultValue;
-                if (ArmorZonesBackY != null) ArmorZonesBackY.Value = (float)ArmorZonesBackY.DefaultValue;
-                if (ArmorZonesBackScale != null) ArmorZonesBackScale.Value = (float)ArmorZonesBackScale.DefaultValue;
-                ResetRaidCompassPosition();
-                ResetRaidLocationBannerLayout();
-                SaveConfig();
+                static void Reset(ConfigEntry<float> x, ConfigEntry<float> y)
+                {
+                    if (x != null) x.Value = (float)x.DefaultValue;
+                    if (y != null) y.Value = (float)y.DefaultValue;
+                }
+
+                Reset(FeedKillerIconOffsetX, FeedKillerIconOffsetY);
+                Reset(FeedKillerNameOffsetX, FeedKillerNameOffsetY);
+                Reset(FeedWeaponOffsetX, FeedWeaponOffsetY);
+                Reset(FeedVictimIconOffsetX, FeedVictimIconOffsetY);
+                Reset(FeedVictimNameOffsetX, FeedVictimNameOffsetY);
+                Reset(FeedDistanceOffsetX, FeedDistanceOffsetY);
+                Reset(FeedHeadshotOffsetX, FeedHeadshotOffsetY);
+                Reset(HitMarkerX, HitMarkerY);
+                Reset(ArmorHitIconOffsetX, ArmorHitIconOffsetY);
+                Reset(DamageAnchorX, DamageAnchorY);
+                Reset(KillEffectX, KillEffectY);
+                Reset(CrosshairOffsetX, CrosshairOffsetY);
+                Reset(PlayerStatusHudX, PlayerStatusHudY);
+                Reset(StatusHoldBreathX, StatusHoldBreathY);
+                Reset(StatusHealthX, StatusHealthY);
+                Reset(StatusHealthBarX, StatusHealthBarY);
+                Reset(StatusHealthValueX, StatusHealthValueY);
+                Reset(StatusEnergyX, StatusEnergyY);
+                Reset(StatusHydrationX, StatusHydrationY);
+                Reset(StatusWeightX, StatusWeightY);
+                Reset(StatusAmmoX, StatusAmmoY);
+                Reset(StatusAmmoCountX, StatusAmmoCountY);
+                Reset(StatusAmmoTypeX, StatusAmmoTypeY);
+                Reset(StatusFireModeX, StatusFireModeY);
+                Reset(StatusGrenadeX, StatusGrenadeY);
+                Reset(StatusWeaponNameX, StatusWeaponNameY);
+                if (StripParts != null)
+                    foreach (var part in StripParts) if (part != null) Reset(part.X, part.Y);
+                if (TacticalGlassParts != null)
+                    foreach (var part in TacticalGlassParts) if (part != null) Reset(part.X, part.Y);
+                Reset(CurrentWeaponHudX, CurrentWeaponHudY);
+                Reset(MagazineHudX, MagazineHudY);
+                Reset(MagazineHudEquippedX, MagazineHudEquippedY);
+                Reset(MagazineHudLooseX, MagazineHudLooseY);
+                Reset(MagazineHudTitleOffsetX, MagazineHudTitleOffsetY);
+                Reset(MagazineHudNumbersOffsetX, MagazineHudNumbersOffsetY);
+                Reset(ArmorZonesX, ArmorZonesY);
+                Reset(ArmorZonesFrontX, ArmorZonesFrontY);
+                Reset(ArmorZonesBackX, ArmorZonesBackY);
+                Reset(StaminaHudX, StaminaHudY);
+                Reset(RaidCompassX, RaidCompassY);
+                Reset(RaidLocationBannerX, RaidLocationBannerY);
+                Reset(StatsX, StatsY);
+                Reset(BtrPassengerHudX, BtrPassengerHudY);
             }
             finally
             {
@@ -451,7 +481,7 @@ namespace Dizzlow.ImpactCue
                 {
                     try
                     {
-                        config.Save();
+                        Instance.WriteSettings();
                     }
                     catch (Exception ex)
                     {
@@ -479,7 +509,7 @@ namespace Dizzlow.ImpactCue
 
             try
             {
-                config.Save();
+                Instance.WriteSettings();
             }
             catch (Exception ex)
             {

@@ -24,7 +24,7 @@ namespace Dizzlow.ImpactCue
         private static float _offsetXVelocity;
         private static float _offsetVelocity;
         private static float _swayDirection = 1f;
-        private static bool _currentPenetrated;
+        private static bool _currentPenetrated, _broken;
 
         private static float _previewBurstUntil = -100f;
         private static float _nextPreviewPulseAt = -100f;
@@ -32,7 +32,7 @@ namespace Dizzlow.ImpactCue
         internal static bool IsActive =>
             _displayAlpha > 0.003f || Plugin.HudTime - _lastHitAt <= GetEffectiveDuration() + 0.12f;
 
-        internal static void Trigger(bool penetrated)
+        internal static void Trigger(bool penetrated, bool broken = false)
         {
             if (Plugin.ArmorHitIconEnabled == null || !Plugin.ArmorHitIconEnabled.Value)
                 return;
@@ -43,12 +43,14 @@ namespace Dizzlow.ImpactCue
 
             if (Time.frameCount == _lastTriggerFrame)
             {
+                _broken |= broken;
                 if (penetrated)
                     _currentPenetrated = true;
                 return;
             }
 
             _lastTriggerFrame = Time.frameCount;
+            _broken = broken;
             _currentPenetrated = penetrated;
             TriggerCore(Plugin.HudTime);
         }
@@ -90,7 +92,7 @@ namespace Dizzlow.ImpactCue
             if (_currentPenetrated ? !IsPenetratedIconEnabled() : !IsBlockedIconEnabled())
                 return;
 
-            DrawIcon(_displayAlpha, _displayScale, _displayOffsetX, _displayOffsetY, _currentPenetrated);
+            DrawIcon(_displayAlpha, _displayScale, _displayOffsetX, _displayOffsetY, _currentPenetrated, _broken);
         }
 
         internal static void DrawHudEditorPreview()
@@ -179,7 +181,7 @@ namespace Dizzlow.ImpactCue
                     previewPenetrated = true;
 
                 if (previewPenetrated ? IsPenetratedIconEnabled() : IsBlockedIconEnabled())
-                    DrawIcon(alpha, scale, x, y, previewPenetrated);
+                    DrawIcon(alpha, scale, x, y, previewPenetrated, Mathf.FloorToInt(previewTime / cycle) % 3 == 2);
             }
         }
 
@@ -265,7 +267,7 @@ namespace Dizzlow.ImpactCue
                 active ? 0.030f : 0.065f, Mathf.Infinity, dt);
         }
 
-        private static void DrawIcon(float animationAlpha, float animationScale, float motionOffsetX, float motionOffsetY, bool penetrated)
+        private static void DrawIcon(float animationAlpha, float animationScale, float motionOffsetX, float motionOffsetY, bool penetrated, bool broken = false)
         {
             if (penetrated && !IsPenetratedIconEnabled())
                 return;
@@ -289,18 +291,20 @@ namespace Dizzlow.ImpactCue
             if (finalAlpha <= 0.001f)
                 return;
 
+            var custom = Plugin.CustomShield.Value ? CustomFactionIconManager.ArmorIcon(broken) : null;
+            var icon = custom ?? _shieldTexture;
             var previous = GUI.color;
             try
             {
                 GUI.color = new Color(configuredColor.r, configuredColor.g, configuredColor.b, finalAlpha * 0.075f);
-                GUI.DrawTexture(Expand(mainRect, 1.35f * screenScale), _shieldTexture, ScaleMode.StretchToFill, true);
+                GUI.DrawTexture(Expand(mainRect, 1.35f * screenScale), icon, ScaleMode.StretchToFill, true);
 
                 GUI.color = new Color(0.025f, 0.085f, 0.15f, finalAlpha * 0.72f);
-                GUI.DrawTexture(Expand(mainRect, 0.70f * screenScale), _shieldTexture, ScaleMode.StretchToFill, true);
+                GUI.DrawTexture(Expand(mainRect, 0.70f * screenScale), icon, ScaleMode.StretchToFill, true);
 
-                ImpactGui.DrawHudImageOutlineOnly(mainRect, _shieldTexture, ScaleMode.StretchToFill, true, finalAlpha);
-                GUI.color = new Color(configuredColor.r, configuredColor.g, configuredColor.b, finalAlpha);
-                GUI.DrawTexture(mainRect, _shieldTexture, ScaleMode.StretchToFill, true);
+                ImpactGui.DrawHudImageOutlineOnly(mainRect, icon, ScaleMode.StretchToFill, true, finalAlpha);
+                GUI.color = custom != null ? new Color(1f, 1f, 1f, finalAlpha) : new Color(configuredColor.r, configuredColor.g, configuredColor.b, finalAlpha);
+                GUI.DrawTexture(mainRect, icon, ScaleMode.StretchToFill, true);
             }
             finally
             {
@@ -341,6 +345,7 @@ namespace Dizzlow.ImpactCue
             _previousHitAt = -100f;
             _burstCount = 0;
             _lastTriggerFrame = -1;
+            _broken = false;
             _previewBurstUntil = -100f;
             _nextPreviewPulseAt = -100f;
             ResetMotionOnly();

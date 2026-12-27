@@ -219,6 +219,5 @@ namespace Dizzlow.ImpactCue
 
             return false;
         }
-
     }
 }

@@ -8,13 +8,37 @@ namespace Dizzlow.ImpactCue
 {
     internal static partial class StandaloneSettingsWindow
     {
+        private static GUIStyle _hudHeadingStyle;
+        private static float _classicOpenedAt, _hudPageSince;
+        private static string _animatedTab;
+        private static SettingsMajorCategoryId _animatedCategory;
+
+        private static float MotionProgress(float since, float duration)
+        {
+            return Plugin.UiReduceMotion?.Value == true ? 1f : MenuMotion.Ease((Time.unscaledTime - since) / duration);
+        }
+
+        private static void DrawPageTransition(Rect content)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (_animatedTab != _selectedCategory || _animatedCategory != _selectedMajorCategory)
+            {
+                _animatedTab = _selectedCategory;
+                _animatedCategory = _selectedMajorCategory;
+                _hudPageSince = Time.unscaledTime;
+            }
+            float remaining = 1f - MotionProgress(_hudPageSince, .17f);
+            if (remaining > 0f)
+                DrawRoundedFillApprox(content, new Color(.043f, .051f, .063f, .68f * remaining), 10f);
+        }
+
         private static float GetAnimatedButtonValue(
             Dictionary<string, float> values,
             string key,
             float target,
             float speed)
         {
-            if (string.IsNullOrEmpty(key))
+            if (Plugin.UiReduceMotion?.Value == true || string.IsNullOrEmpty(key))
                 return target;
 
             var currentEvent = Event.current;

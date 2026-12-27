@@ -18,14 +18,27 @@ namespace Dizzlow.ImpactCue
         private static List<KeyValuePair<ConfigEntryBase, string>> _sharePending;
         private static int _shareMissing;
 
-        private static void DrawShareCodePreferences(float width)
+        private static bool ShareAction(string text, ActionButtonKind kind, string key, bool enabled = true)
         {
-            DrawInterfacePreferenceSection(LocalizationManager.GetUiText("settings.share.title", "SHARE HUD SETTINGS"));
-            GUILayout.Label(LocalizationManager.GetUiText("settings.share.help",
-                "Copy your HUD settings as a code, or paste a code from someone else. Custom image and sound files are not embedded. Personal UI and hotkey settings are excluded."), _descriptionStyle);
-            GUILayout.Space(5f);
-            if (DrawActionButton(LocalizationManager.GetUiText("settings.share.copy", "COPY SETTINGS CODE"),
-                ActionButtonKind.Primary, 32f, "share:copy"))
+            var r = GUILayoutUtility.GetRect(100f, 32f, GUILayout.ExpandWidth(true), GUILayout.Height(32f));
+            var previous = GUI.enabled;
+            try
+            {
+                GUI.enabled = previous && enabled;
+                return DrawActionButtonRect(r, text, kind, key, true);
+            }
+            finally { GUI.enabled = previous; }
+        }
+
+        private static void DrawShareCodePreferences()
+        {
+            GUILayout.Label(MenuLabel("Share HUD settings", "HUD設定の共有"), _settingNameStyle);
+            GUILayout.Space(3f);
+            GUILayout.Label(MenuLabel("Images, sounds, hotkeys and menu preferences stay on this PC.",
+                "画像、音声ファイル、キー設定、メニューの表示設定は含まれません。"), _descriptionStyle);
+            GUILayout.Space(8f);
+            if (ShareAction(LocalizationManager.GetUiText("settings.share.copy", "Copy settings code"),
+                ActionButtonKind.Primary, "share:copy"))
             {
                 try
                 {
@@ -36,9 +49,10 @@ namespace Dizzlow.ImpactCue
                 }
                 catch (Exception ex) { _shareMessage = ex.Message; }
             }
-            GUILayout.Space(6f);
+            GUILayout.Space(16f);
             GUILayout.Label(LocalizationManager.GetUiText("settings.share.input",
-                "PASTE OR TYPE SHARE CODE"), _descriptionStyle);
+                "Paste a settings code"), _settingNameStyle);
+            GUILayout.Space(5f);
             if (_shareInputStyle == null || !ReferenceEquals(_shareInputStyleSource, _textFieldStyle))
             {
                 _shareInputStyleSource = _textFieldStyle;
@@ -50,7 +64,7 @@ namespace Dizzlow.ImpactCue
             }
             GUI.SetNextControlName(ShareCodeInputControlName);
             var typed = GUILayout.TextArea(_shareInput ?? string.Empty, ImpactCueShareCode.MaxCodeLength,
-                _shareInputStyle, GUILayout.Height(108f), GUILayout.ExpandWidth(true));
+                _shareInputStyle, GUILayout.Height(68f), GUILayout.ExpandWidth(true));
             var inputEvent = Event.current;
             if (inputEvent != null && inputEvent.type == EventType.MouseDown &&
                 inputEvent.button == 0 && GUILayoutUtility.GetLastRect().Contains(inputEvent.mousePosition) &&
@@ -66,8 +80,8 @@ namespace Dizzlow.ImpactCue
                 _shareMessage = string.Empty;
             }
             GUILayout.Space(4f);
-            if (DrawActionButton(LocalizationManager.GetUiText("settings.share.preview", "CHECK ENTERED CODE"),
-                ActionButtonKind.Standard, 32f, "share:preview"))
+            if (ShareAction(LocalizationManager.GetUiText("settings.share.preview", "Check code"),
+                ActionButtonKind.Standard, "share:preview", !string.IsNullOrWhiteSpace(_shareInput)))
             {
                 try
                 {
@@ -78,13 +92,19 @@ namespace Dizzlow.ImpactCue
                 }
                 catch (Exception ex) { _sharePending = null; _shareMessage = ex.Message; }
             }
-            if (_sharePending != null)
+            if (!string.IsNullOrEmpty(_shareMessage))
+            {
+                GUILayout.Space(6f);
+                GUILayout.Label(_shareMessage, _descriptionStyle);
+            }
+            if (_sharePending != null && _sharePending.Count > 0)
             {
                 GUILayout.Space(4f);
                 GUILayout.Label(LocalizationManager.GetUiText("settings.share.confirm_help",
                     "Confirm to apply. Your current settings are backed up first."), _descriptionStyle);
-                if (DrawActionButton(LocalizationManager.GetUiText("settings.share.apply", "CONFIRM IMPORT"),
-                    ActionButtonKind.Danger, 32f, "share:apply"))
+                GUILayout.Space(6f);
+                if (ShareAction(LocalizationManager.GetUiText("settings.share.apply", "Confirm import"),
+                    ActionButtonKind.Danger, "share:apply"))
                 {
                     try
                     {
@@ -102,16 +122,12 @@ namespace Dizzlow.ImpactCue
                         CommitActiveNumericEdit();
                         CancelSliderConfigBatch(true);
                         ImpactCueShareCode.Apply(changes);
+                        MarkLayoutDirty();
                         _shareMessage = LocalizationManager.GetUiText("settings.share.applied", "Imported settings") + ": " + changes.Count;
                         _sharePending = null;
                     }
                     catch (Exception ex) { _sharePending = null; _shareMessage = ex.Message; }
                 }
-            }
-            if (!string.IsNullOrEmpty(_shareMessage))
-            {
-                GUILayout.Space(5f);
-                GUILayout.Label(_shareMessage, _descriptionStyle);
             }
         }
     }

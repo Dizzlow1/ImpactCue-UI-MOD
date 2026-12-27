@@ -19,12 +19,9 @@ namespace Dizzlow.ImpactCue
 
             if (Event.current == null || Event.current.type == EventType.Repaint)
             {
-                var fill = popupOpen
-                    ? new Color(0.10f, 0.12f, 0.16f, 0.98f)
-                    : new Color(0.075f, 0.085f, 0.11f, hovered ? 0.98f : 0.94f);
-                DrawRoundedFillApprox(rect, fill, 6f);
-                if (popupOpen)
-                    DrawSolidRect(new Rect(rect.x, rect.yMax - 2f, rect.width, 2f), GetInterfaceAccentColor(0.72f));
+                var fill = popupOpen ? SettingsUiTheme.Colors.SelectedSurface :
+                    hovered ? SettingsUiTheme.Colors.ControlSurfaceHover : SettingsUiTheme.Colors.ControlSurface;
+                DrawRoundedFillApprox(rect, fill, 8f);
 
                 var previewRect = new Rect(rect.x + 8f, rect.y + 5f, 48f, 48f);
                 DrawRoundedFillApprox(previewRect, new Color(0.02f, 0.025f, 0.034f, 0.98f), 5f);
@@ -70,7 +67,7 @@ namespace Dizzlow.ImpactCue
                     new Rect(rect.x + 68f, rect.y + 30f, rect.width - 102f, 20f),
                     detail,
                     _smallStyle);
-                GUI.Label(new Rect(rect.xMax - 24f, rect.y, 18f, rect.height), popupOpen ? "⌃" : "⌄", _arrowButtonStyle);
+                DrawMenuChevron(new Rect(rect.xMax - 26, rect.y, 18, rect.height), popupOpen, SettingsUiTheme.Colors.TextSecondary);
             }
 
             var e = Event.current;
@@ -134,7 +131,7 @@ namespace Dizzlow.ImpactCue
                 Mathf.FloorToInt((viewRect.width + gap) / (preferredCellWidth + gap)),
                 1,
                 4);
-            var cellWidth = Mathf.Max(1f, (viewRect.width - gap * (columns - 1)) / columns);
+
             const float cellHeight = 112f;
 
             var builtInCount = 0;
@@ -158,6 +155,12 @@ namespace Dizzlow.ImpactCue
                 e.Use();
             }
 
+            if (maxScroll > 0)
+            {
+                DrawMenuScrollbar(new Rect(viewRect.xMax - 14, viewRect.y, 14, viewRect.height), maxScroll);
+                viewRect.width -= 20;
+            }
+            var cellWidth = Mathf.Max(1f, (viewRect.width - gap * (columns - 1)) / columns);
             GUI.BeginGroup(viewRect);
             try
             {
@@ -194,7 +197,7 @@ namespace Dizzlow.ImpactCue
                         "crosshair.gallery.empty",
                         "No custom images found. Add files to {folder}, then press Refresh.");
                     var emptyText = (emptyTemplate ?? string.Empty).Replace("{folder}", "Crosshairs/");
-                    var hintRect = new Rect(10f, Mathf.Max(8f, contentHeight - 42f), viewRect.width - 20f, 40f);
+                    var hintRect = new Rect(10f, contentHeight - 48f - _selectionPopupScroll.y, viewRect.width - 20f, 40f);
                     GUI.Label(hintRect, emptyText, _smallStyle);
                 }
             }
@@ -227,9 +230,9 @@ namespace Dizzlow.ImpactCue
             var fill = selected
                 ? new Color(1f, 1f, 1f, 0.10f)
                 : hovered ? new Color(1f, 1f, 1f, 0.065f) : new Color(1f, 1f, 1f, 0.025f);
-            DrawRoundedFillApprox(cell, fill, 6f);
+            DrawRoundedFillApprox(cell, selected ? SettingsUiTheme.Colors.SelectedSurface : fill, 8f);
             if (selected)
-                DrawSolidRect(new Rect(cell.x + 8f, cell.yMax - 2f, cell.width - 16f, 2f), GetInterfaceAccentColor(0.88f));
+                MenuGlyph(MenuIcon.Check, new Rect(cell.x + 5, cell.y + 5, 16, 16), GetInterfaceAccentColor());
 
             var thumb = new Rect(cell.center.x - 34f, cell.y + 9f, 68f, 68f);
             CrosshairAssets.DrawThumbnail(thumb, preset, tint, 0f);
@@ -244,7 +247,7 @@ namespace Dizzlow.ImpactCue
             try
             {
                 GUI.color = favorite
-                    ? new Color(1.00f, 0.72f, 0.16f, 1f)
+                    ? new Color(0.43f, 0.72f, 1.00f, 1f)
                     : new Color(0.72f, 0.74f, 0.80f, hovered ? 0.92f : 0.64f);
                 GUI.Label(starRect, favorite ? "★" : "☆", _arrowButtonStyle);
             }
@@ -284,9 +287,9 @@ namespace Dizzlow.ImpactCue
             var fill = selected
                 ? new Color(1f, 1f, 1f, 0.10f)
                 : hovered ? new Color(1f, 1f, 1f, 0.065f) : new Color(1f, 1f, 1f, 0.025f);
-            DrawRoundedFillApprox(cell, fill, 6f);
+            DrawRoundedFillApprox(cell, selected ? SettingsUiTheme.Colors.SelectedSurface : fill, 8f);
             if (selected)
-                DrawSolidRect(new Rect(cell.x + 8f, cell.yMax - 2f, cell.width - 16f, 2f), GetInterfaceAccentColor(0.88f));
+                MenuGlyph(MenuIcon.Check, new Rect(cell.x + 5, cell.y + 5, 16, 16), GetInterfaceAccentColor());
 
             var thumb = new Rect(cell.center.x - 34f, cell.y + 7f, 68f, 68f);
             var validImage = ExternalCrosshairManager.TryGetTexture(fileName, out var texture) && texture != null;

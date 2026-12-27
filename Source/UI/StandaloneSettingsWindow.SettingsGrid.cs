@@ -37,6 +37,7 @@ namespace Dizzlow.ImpactCue
                 }
             }
 
+            BuildSections(category);
             _responsiveSettingsLayoutVersion = _settingsLayoutVersion;
             _responsiveSettingsMajor = _selectedMajorCategory;
             _responsiveSettingsCategory = category;
@@ -49,34 +50,38 @@ namespace Dizzlow.ImpactCue
 
         private static void DrawResponsiveSettingsList(float width, bool globalSearch)
         {
-            if (!globalSearch && ShouldUseTwoColumnSettings(width))
+            if (globalSearch)
             {
-                DrawTwoColumnSettings(width);
+                BuildSearchResults();
+                DrawSingleColumnSettings(SearchResultSettings, true);
                 return;
             }
 
-            DrawSingleColumnSettings(globalSearch);
+            BuildResponsiveSettingsBuffer();
+            SyncSectionState();
+            DrawVitalsContext();
+            if (VisibleSections.Count == 0)
+            {
+                DrawSingleColumnSettings(ResponsiveSettingsBuffer, false);
+                return;
+            }
+            var grid = ShouldUseTwoColumnSettings(width);
+            foreach (var section in VisibleSections)
+            {
+                if (section.Topic != SettingsTopic.Main) DrawSectionHeading(section);
+                if (!section.IsOpen) continue;
+                if (grid) DrawTwoColumnSettings(section.Items, width);
+                else DrawSingleColumnSettings(section.Items, false);
+            }
         }
 
-        private static void DrawSingleColumnSettings(bool globalSearch)
+        private static void DrawSingleColumnSettings(List<SettingView> source, bool globalSearch)
         {
-            GUILayout.BeginVertical(_cardStyle);
+            GUILayout.BeginVertical();
             try
             {
                 var drawn = 0;
                 string lastCategory = null;
-                List<SettingView> source;
-                if (globalSearch)
-                {
-                    BuildSearchResults();
-                    source = SearchResultSettings;
-                }
-                else
-                {
-                    BuildResponsiveSettingsBuffer();
-                    source = ResponsiveSettingsBuffer;
-                }
-
                 for (var i = 0; i < source.Count; i++)
                 {
                     var view = source[i];
@@ -91,12 +96,7 @@ namespace Dizzlow.ImpactCue
                     }
 
                     DrawSettingSafely(view, false);
-                    if (_pendingSearchFocusEntry != null && ReferenceEquals(_pendingSearchFocusEntry, view.Entry) &&
-                        Event.current != null && Event.current.type == EventType.Repaint)
-                    {
-                        GUI.ScrollTo(GUILayoutUtility.GetLastRect());
-                        _pendingSearchFocusEntry = null;
-                    }
+                    FocusPaintedSetting(view);
                     drawn++;
                     GUILayout.Space(4f);
                 }
@@ -213,40 +213,23 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-        private static void DrawTwoColumnSettings(float width)
+        private static void DrawTwoColumnSettings(List<SettingView> source, float width)
         {
-            BuildResponsiveSettingsBuffer();
-
-            if (ResponsiveSettingsBuffer.Count == 0)
-            {
-                GUILayout.BeginVertical(_cardStyle);
-                try
-                {
-                    GUILayout.Space(18f);
-                    GUILayout.Label(LocalizationManager.GetUiText("settings.empty.no_matching", "No matching settings."), _descriptionStyle);
-                }
-                finally
-                {
-                    GUILayout.EndVertical();
-                }
-                return;
-            }
-
             const float columnGap = 12f;
             const float scrollbarReserve = 22f;
             var usableWidth = Mathf.Max(640f, width - scrollbarReserve);
             var columnWidth = Mathf.Max(300f, (usableWidth - columnGap) * 0.5f);
             PrepareCompactSettingCardHeightCache(columnWidth);
 
-            if (CanCullCompactSettings(ResponsiveSettingsBuffer))
+            if (VisibleSections.Count == 1 && CanCullCompactSettings(source))
             {
-                DrawCompactRowsWithVisibilityCulling(ResponsiveSettingsBuffer, columnWidth, columnGap);
+                DrawCompactRowsWithVisibilityCulling(source, columnWidth, columnGap);
                 return;
             }
 
-            for (var i = 0; i < ResponsiveSettingsBuffer.Count;)
+            for (var i = 0; i < source.Count;)
             {
-                var left = ResponsiveSettingsBuffer[i];
+                var left = source[i];
 
                 if (!CanUseCompactSettingCard(left))
                 {
@@ -257,10 +240,10 @@ namespace Dizzlow.ImpactCue
                 }
 
                 SettingView right = null;
-                if (i + 1 < ResponsiveSettingsBuffer.Count &&
-                    CanUseCompactSettingCard(ResponsiveSettingsBuffer[i + 1]))
+                if (i + 1 < source.Count &&
+                    CanUseCompactSettingCard(source[i + 1]))
                 {
-                    right = ResponsiveSettingsBuffer[i + 1];
+                    right = source[i + 1];
                 }
 
                 var leftHeight = GetCompactSettingCardHeight(left, columnWidth);
@@ -432,22 +415,33 @@ namespace Dizzlow.ImpactCue
             if (view == null)
                 return 132f;
 
-            if (CompactSettingCardHeightCache.TryGetValue(view, out var cachedHeight))
+            if (!ReferenceEquals(view.Entry, _keyCaptureEntry) && CompactSettingCardHeightCache.TryGetValue(view, out var cachedHeight))
                 return cachedHeight;
 
             var innerWidth = Mathf.Max(180f, cardWidth - 34f);
             var descriptionHeight = 0f;
-            if (!string.IsNullOrWhiteSpace(view.Description))
+            if (view.Beta && !string.IsNullOrWhiteSpace(view.Description))
             {
                 MeasureGuiContent.text = view.Description;
                 descriptionHeight = _descriptionStyle.CalcHeight(MeasureGuiContent, innerWidth);
             }
 
-            var height = Mathf.Clamp(
-                72f + descriptionHeight + SettingsUiTheme.Metrics.ControlHeight,
-                132f,
-                190f);
-            CompactSettingCardHeightCache[view] = height;
+            MeasureGuiContent.text = view.Name ?? string.Empty;
+            var toggle = IsSwitchRow(view);
+            var extra = toggle ? 104f : 58f;
+            if (view.Beta && _selectedMajorCategory == SettingsMajorCategoryId.Favorites) extra += 56f;
+            var labelWidth = Mathf.Max(80f, innerWidth - extra);
+            var labelHeight = Mathf.Max(30f, _settingNameStyle.CalcHeight(MeasureGuiContent, labelWidth));
+            float height;
+            if (toggle)
+                height = Mathf.Ceil(22f + labelHeight);
+            else
+            {
+                var ctrl = ReferenceEquals(view.Entry, Plugin.CrosshairPresetEntry) ? 58f : 32f;
+                if (ReferenceEquals(view.Entry, _keyCaptureEntry)) ctrl += 44f;
+                height = Mathf.Ceil(28f + labelHeight + descriptionHeight + ctrl);
+            }
+            if (!ReferenceEquals(view.Entry, _keyCaptureEntry)) CompactSettingCardHeightCache[view] = height;
             return height;
         }
 
@@ -462,6 +456,7 @@ namespace Dizzlow.ImpactCue
             {
                 GUILayout.EndVertical();
             }
+            FocusPaintedSetting(view);
         }
 
         private static void DrawSettingSafely(SettingView view, bool compact)

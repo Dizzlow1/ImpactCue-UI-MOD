@@ -51,6 +51,7 @@ namespace Dizzlow.ImpactCue
             _favoriteSettingsBufferLayoutVersion = -1;
             _favoriteSettingsBufferSnapshot = string.Empty;
             ResponsiveSettingsBuffer.Clear();
+            VisibleSections.Clear();
             _responsiveSettingsLayoutVersion = -1;
             _responsiveSettingsCategory = string.Empty;
             HudEditorVisibleSettings.Clear();
@@ -59,8 +60,7 @@ namespace Dizzlow.ImpactCue
             SubcategoryTabWidthCache.Clear();
             ResetCompactSettingCardHeightCache();
             ResetF10LayoutOptionCaches();
-            if (_open || _hudEditorOpen)
-                _layoutDirty = true;
+            _layoutDirty = true;
         }
 
         private static void InvalidateLocalizedSearchCaches()

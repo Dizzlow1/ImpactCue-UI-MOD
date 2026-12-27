@@ -12,7 +12,11 @@ namespace Dizzlow.ImpactCue
         Audio = 3,
         TacticalHud = 4,
         Advanced = 5,
-        Developer = 6
+        Developer = 6,
+        Equipment = 7,
+        Crosshair = 8,
+        Compass = 9,
+        Raid = 10
     }
 
     internal sealed class StandaloneSettingLayoutMetadata
@@ -24,7 +28,6 @@ namespace Dizzlow.ImpactCue
         internal string CompactFallback;
         internal int SubcategoryOrder;
         internal bool DefaultAdvanced;
-
     }
 
     internal sealed class StandaloneSettingMetadata
@@ -56,7 +59,7 @@ namespace Dizzlow.ImpactCue
         {
             return new StandaloneSettingLayoutMetadata
             {
-                MajorCategory = major,
+                MajorCategory = MenuSections.Route(major, id),
                 SubcategoryId = id,
                 CategoryKey = categoryKey,
                 CompactLabelKey = "settings.subcategory." + id,
@@ -139,6 +142,12 @@ namespace Dizzlow.ImpactCue
 
         private static StandaloneSettingLayoutMetadata ResolveGeneral(string key)
         {
+            if (key is "Raid Kill Count" or "Shots Fired" or "Active Buffs" or "Raid Stats X" or "Raid Stats Y" or "Raid Stats Scale")
+                return M(SettingsMajorCategoryId.Raid, "raid_stats", "01. General", "Raid counters", 10);
+            if (key == "Damage Direction")
+                return M(SettingsMajorCategoryId.Combat, "damage_direction", "01. General", "Incoming fire", 45);
+            if (key.StartsWith("HUD Text Outline") || key.StartsWith("HUD Image Outline"))
+                return M(SettingsMajorCategoryId.General, "outline", "01. General", "Outlines", 30);
             return M(SettingsMajorCategoryId.General, "general", "01. General", "General", 10);
         }
 
@@ -159,7 +168,6 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-
         private static StandaloneSettingLayoutMetadata ResolveHitMarker(string key)
         {
             switch (key)
@@ -167,6 +175,7 @@ namespace Dizzlow.ImpactCue
                 case "Armor Blocked Icon Color":
                 case "Armor Hit Icon Color":
                 case "Armor Hit Icon Duration":
+                case "Custom Armor Icon":
                 case "Armor Hit Icon Enabled":
                 case "Armor Hit Icon Motion Strength":
                 case "Armor Hit Icon Offset X":
@@ -182,7 +191,6 @@ namespace Dizzlow.ImpactCue
                     return M(SettingsMajorCategoryId.Combat, "hit_marker", "02. Hit Marker", "Hit Marker", 10);
             }
         }
-
 
         private static StandaloneSettingLayoutMetadata HealthLayout()
         {
@@ -277,6 +285,8 @@ namespace Dizzlow.ImpactCue
         {
             switch (key)
             {
+                case "Follow Muzzle":
+                case "Require Laser":
                 case "Crosshair Enabled":
                 case "Preset":
                 case "Show While ADS":
@@ -372,27 +382,22 @@ namespace Dizzlow.ImpactCue
 
         internal static string GetMajorCategoryLabel(SettingsMajorCategoryId id)
         {
-            switch (id)
+            return id switch
             {
-                case SettingsMajorCategoryId.Favorites:
-                    return LocalizationManager.GetUiText("settings.major.favorites", "FAVORITES");
-                case SettingsMajorCategoryId.General:
-                    return LocalizationManager.GetUiText("settings.major.general", "GENERAL");
-                case SettingsMajorCategoryId.Combat:
-                    return LocalizationManager.GetUiText("settings.major.combat", "COMBAT");
-                case SettingsMajorCategoryId.KillFeed:
-                    return LocalizationManager.GetUiText("settings.major.kill_feed", "KILL FEED");
-                case SettingsMajorCategoryId.Audio:
-                    return LocalizationManager.GetUiText("settings.major.audio", "AUDIO");
-                case SettingsMajorCategoryId.TacticalHud:
-                    return LocalizationManager.GetUiText("settings.major.tactical_hud", "TACTICAL HUD");
-                case SettingsMajorCategoryId.Advanced:
-                    return LocalizationManager.GetUiText("settings.major.advanced", "ADVANCED");
-                case SettingsMajorCategoryId.Developer:
-                    return "DEV";
-                default:
-                    return LocalizationManager.GetUiText("settings.major.advanced", "ADVANCED");
-            }
+                SettingsMajorCategoryId.General => LocalizationManager.GetUiText("settings.major.general", "HUD & controls"),
+                SettingsMajorCategoryId.TacticalHud => LocalizationManager.GetUiText("settings.major.tactical_hud", "Health & ammo"),
+                SettingsMajorCategoryId.Equipment => LocalizationManager.GetUiText("settings.major.equipment", "Equipment"),
+                SettingsMajorCategoryId.Crosshair => LocalizationManager.GetUiText("settings.major.crosshair", "Crosshair"),
+                SettingsMajorCategoryId.Combat => LocalizationManager.GetUiText("settings.major.combat", "Hit & damage"),
+                SettingsMajorCategoryId.KillFeed => LocalizationManager.GetUiText("settings.major.kill_feed", "Kill feed"),
+                SettingsMajorCategoryId.Audio => LocalizationManager.GetUiText("settings.major.audio", "Sound"),
+                SettingsMajorCategoryId.Compass => LocalizationManager.GetUiText("settings.major.compass", "Compass"),
+                SettingsMajorCategoryId.Raid => LocalizationManager.GetUiText("settings.major.raid", "Raid info"),
+                SettingsMajorCategoryId.Advanced => LocalizationManager.GetUiText("settings.major.advanced", "Advanced"),
+                SettingsMajorCategoryId.Favorites => LocalizationManager.GetUiText("settings.major.favorites", "Favorites"),
+                SettingsMajorCategoryId.Developer => "DEV",
+                _ => string.Empty
+            };
         }
     }
 }

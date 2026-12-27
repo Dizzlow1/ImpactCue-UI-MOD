@@ -53,7 +53,7 @@ namespace Dizzlow.ImpactCue
         {
             if (string.IsNullOrWhiteSpace(fileName) ||
                 !fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
-                fileName.IndexOfAny(new[] { '/', '\\', ':', '*', '?', '"', '<', '>', '|' }) >= 0)
+                fileName.AsSpan().IndexOfAny("/\\:*?\"<>|") >= 0)
                 return false;
             for (var i = 0; i < fileName.Length; i++)
                 if (char.IsControl(fileName[i]))

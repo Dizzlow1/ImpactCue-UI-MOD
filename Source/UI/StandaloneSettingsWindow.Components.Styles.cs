@@ -22,14 +22,14 @@ namespace Dizzlow.ImpactCue
 
             _texButton = MakeOutlinedRoundedTex(SettingsUiTheme.Colors.SurfaceTexture, SettingsUiTheme.Colors.BorderSubtle, (int)SettingsUiTheme.Metrics.RadiusControl);
             _texButtonHover = MakeOutlinedRoundedTex(SettingsUiTheme.Colors.SurfaceHoverTexture, SettingsUiTheme.Colors.BorderHover, (int)SettingsUiTheme.Metrics.RadiusControl);
-            _texButtonActive = MakeOutlinedRoundedTex(SettingsUiTheme.Colors.SurfaceActiveTexture, SettingsUiTheme.Colors.ControlFocusTint, (int)SettingsUiTheme.Metrics.RadiusControl);
-            _texSelected = MakeOutlinedRoundedTex(SettingsUiTheme.Colors.SelectedSurface, SettingsUiTheme.Colors.ControlFocusTint, (int)SettingsUiTheme.Metrics.RadiusControl);
-            _texSelectedHover = MakeOutlinedRoundedTex(new Color(0.17f, 0.144f, 0.109f, 0.99f), SettingsUiTheme.Colors.ControlFocusTint, (int)SettingsUiTheme.Metrics.RadiusControl);
-            _texAccent = MakeRoundedTex(new Color(0.83f, 0.60f, 0.33f, 1f), (int)SettingsUiTheme.Metrics.RadiusControl);
+            _texButtonActive = MakeOutlinedRoundedTex(SettingsUiTheme.Colors.SurfaceActiveTexture, SettingsUiTheme.Colors.BorderHover, (int)SettingsUiTheme.Metrics.RadiusControl);
+            _texSelected = MakeOutlinedRoundedTex(SettingsUiTheme.Colors.SelectedSurface, SettingsUiTheme.Colors.BorderHover, (int)SettingsUiTheme.Metrics.RadiusControl);
+            _texSelectedHover = MakeOutlinedRoundedTex(Color.Lerp(SettingsUiTheme.Colors.SelectedSurface, GetInterfaceAccentColor(), .12f), SettingsUiTheme.Colors.BorderHover, (int)SettingsUiTheme.Metrics.RadiusControl);
+            _texAccent = MakeRoundedTex(GetInterfaceAccentColor(1f), (int)SettingsUiTheme.Metrics.RadiusControl);
             _texReset = MakeRoundedTex(new Color(0.34f, 0.14f, 0.14f, 0.95f), (int)SettingsUiTheme.Metrics.RadiusControl);
-            _texTextField = MakeOutlinedRoundedTex(SettingsUiTheme.Colors.TextFieldSurface, SettingsUiTheme.Colors.ControlFocusTint, (int)SettingsUiTheme.Metrics.RadiusControl);
+            _texTextField = MakeOutlinedRoundedTex(SettingsUiTheme.Colors.TextFieldSurface, SettingsUiTheme.Colors.BorderHover, (int)SettingsUiTheme.Metrics.RadiusControl);
             _texTransparent = MakeTex(new Color(0f, 0f, 0f, 0f));
-            _texCategoryHover = MakeTex(SettingsUiTheme.Colors.HoverSurface);
+            _texCategoryHover = MakeRoundedTex(SettingsUiTheme.Colors.HoverSurface, 6);
             _texRowHover = MakeTex(new Color(0.75f, 0.82f, 0.91f, 0.032f));
             _texCardSurface = MakeRoundedTex(SettingsUiTheme.Colors.CardSurface, (int)SettingsUiTheme.Metrics.RadiusCard);
             _texControlSurface = MakeOutlinedRoundedTex(SettingsUiTheme.Colors.ControlSurface, SettingsUiTheme.Colors.BorderSubtle, (int)SettingsUiTheme.Metrics.RadiusControl);
@@ -41,7 +41,13 @@ namespace Dizzlow.ImpactCue
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
                 clipping = TextClipping.Overflow,
-                normal = { textColor = new Color(0.83f, 0.60f, 0.33f, 1f) }
+                normal = { textColor = GetInterfaceAccentColor(1f) }
+            };
+            _hudHeadingStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 16, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft,
+                wordWrap = false, clipping = TextClipping.Clip, padding = new RectOffset(),
+                normal = { textColor = SettingsUiTheme.Colors.TextPrimary }
             };
             _subtitleStyle = new GUIStyle(GUI.skin.label)
             {
@@ -60,13 +66,16 @@ namespace Dizzlow.ImpactCue
             _settingNameStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = 14,
-                fontStyle = FontStyle.Bold,
+                fontStyle = FontStyle.Normal,
                 wordWrap = true,
+                alignment = TextAnchor.MiddleLeft,
+                margin = new RectOffset(),
+                padding = new RectOffset(0, 0, 2, 2),
                 normal = { textColor = SettingsUiTheme.Colors.TextPrimary }
             };
             _descriptionStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 11,
+                fontSize = 12,
                 wordWrap = true,
                 normal = { textColor = SettingsUiTheme.Colors.TextSecondary }
             };
@@ -105,12 +114,13 @@ namespace Dizzlow.ImpactCue
             {
                 alignment = TextAnchor.MiddleLeft,
                 fontSize = 14,
-                fontStyle = FontStyle.Bold,
+                fontStyle = FontStyle.Normal,
                 normal = { background = _texTransparent, textColor = SettingsUiTheme.Colors.TextSecondary },
                 hover = { background = _texTransparent, textColor = Color.white },
                 active = { background = _texTransparent, textColor = Color.white },
                 margin = new RectOffset(0, 0, 0, 0),
-                padding = new RectOffset(14, 10, 5, 5),
+                padding = new RectOffset(),
+                clipping = TextClipping.Clip, wordWrap = false,
                 border = new RectOffset(6, 6, 6, 6)
             };
             _categorySelectedStyle = new GUIStyle(_categoryButtonStyle)
@@ -126,10 +136,12 @@ namespace Dizzlow.ImpactCue
                 fontSize = 14,
                 fontStyle = FontStyle.Bold,
                 normal = { background = _texControlSurface, textColor = SettingsUiTheme.Colors.TextPrimary },
+                margin = new RectOffset(),
                 hover = { background = _texControlHover, textColor = Color.white },
                 active = { background = _texButtonActive, textColor = SettingsUiTheme.Colors.TextPrimary },
-                padding = new RectOffset(12, 12, 6, 6),
-                border = new RectOffset(10, 10, 10, 10)
+                padding = new RectOffset(8, 8, 2, 2),
+                clipping = TextClipping.Clip, wordWrap = false,
+                border = new RectOffset(9, 9, 9, 9)
             };
             _buttonDangerStyle = new GUIStyle(_buttonStyle)
             {
@@ -140,7 +152,7 @@ namespace Dizzlow.ImpactCue
             _miniButtonStyle = new GUIStyle(_buttonStyle)
             {
                 fontSize = 13,
-                padding = new RectOffset(8, 8, 4, 4)
+                padding = new RectOffset(6, 6, 2, 2)
             };
             _settingMenuButtonStyle = new GUIStyle(GUI.skin.button)
             {
@@ -149,8 +161,9 @@ namespace Dizzlow.ImpactCue
                 fontStyle = FontStyle.Bold,
                 normal = { background = _texTransparent, textColor = new Color(0.62f, 0.66f, 0.72f, 0.86f) },
                 hover = { background = _texCategoryHover, textColor = Color.white },
-                active = { background = _texCategoryHover, textColor = new Color(1f, 0.66f, 0.24f, 1f) },
-                padding = new RectOffset(0, 0, 0, 4),
+                active = { background = _texCategoryHover, textColor = GetInterfaceAccentColor(1f) },
+                padding = new RectOffset(),
+                border = new RectOffset(8, 8, 8, 8),
                 margin = new RectOffset(0, 0, 0, 0)
             };
             _headerActionTextStyle = new GUIStyle(GUI.skin.label)
@@ -224,14 +237,6 @@ namespace Dizzlow.ImpactCue
                 padding = new RectOffset(7, 7, 2, 2),
                 margin = new RectOffset(0, 0, 0, 0)
             };
-            _closeButtonStyle = new GUIStyle(_buttonStyle)
-            {
-                fontSize = 18,
-                padding = new RectOffset(0, 0, 0, 3),
-                normal = { background = _texButton, textColor = new Color(0.95f, 0.95f, 0.97f, 0.96f) },
-                hover = { background = _texReset, textColor = Color.white },
-                active = { background = _texReset, textColor = Color.white }
-            };
             _boxlessLabelStyle = new GUIStyle(GUI.skin.label)
             {
                 wordWrap = true,
@@ -241,14 +246,14 @@ namespace Dizzlow.ImpactCue
             {
                 normal = { background = _texCardSurface, textColor = Color.white },
                 border = new RectOffset(12, 12, 12, 12),
-                padding = new RectOffset(14, 14, 10, 12),
+                padding = new RectOffset(14, 14, 9, 9),
                 margin = new RectOffset(0, 0, 0, 0)
             };
             _settingRowStyle = new GUIStyle(_cardStyle)
             {
                 normal = { background = _texTransparent, textColor = Color.white },
                 hover = { background = _texRowHover, textColor = Color.white },
-                padding = new RectOffset(10, 8, 7, 7)
+                padding = new RectOffset(10, 8, 5, 5)
             };
             _settingRowSelectedStyle = new GUIStyle(_settingRowStyle)
             {
@@ -266,7 +271,7 @@ namespace Dizzlow.ImpactCue
             };
             _searchSuggestionDetailStyle = new GUIStyle(_descriptionStyle)
             {
-                fontSize = 11,
+                fontSize = 12,
                 alignment = TextAnchor.MiddleLeft,
                 wordWrap = false,
                 clipping = TextClipping.Clip,
@@ -295,19 +300,11 @@ namespace Dizzlow.ImpactCue
                 normal = { textColor = new Color(0.94f, 0.95f, 0.98f, 1f) },
                 padding = new RectOffset(0, 0, 0, 0)
             };
-            _gameButtonHintStyle = new GUIStyle(GUI.skin.label)
-            {
-                alignment = TextAnchor.MiddleRight,
-                fontSize = 10,
-                fontStyle = FontStyle.Bold,
-                normal = { textColor = new Color(1f, 0.66f, 0.28f, 0.78f) },
-                padding = new RectOffset(0, 0, 0, 0)
-            };
             _tabTextStyle = new GUIStyle(GUI.skin.label)
             {
                 alignment = TextAnchor.MiddleCenter,
                 fontSize = 13,
-                fontStyle = FontStyle.Bold,
+                fontStyle = FontStyle.Normal,
                 wordWrap = false,
                 clipping = TextClipping.Clip,
                 normal = { textColor = SettingsUiTheme.Colors.TabTextHover },
@@ -338,14 +335,17 @@ namespace Dizzlow.ImpactCue
             };
 
             ApplyInterfaceTextPreferences(true);
+            PrepareMenuSkin();
             _lastInterfacePreferenceFrame = Time.frameCount;
-
         }
 
         private static void ReleaseStyleResources()
         {
+            if (_menuSkin != null) UnityEngine.Object.Destroy(_menuSkin);
+            _menuSkin = null;
             var textures = new[]
             {
+                _scrollTrack, _scrollThumb, _scrollHover, _scrollPressed,
                 _texButton, _texButtonHover, _texButtonActive, _texSelected, _texSelectedHover,
                 _texAccent, _texReset, _texTextField, _texTransparent, _texCategoryHover,
                 _texRowHover, _texCardSurface, _texControlSurface, _texControlHover
@@ -361,6 +361,7 @@ namespace Dizzlow.ImpactCue
                 catch { }
             }
 
+            _scrollTrack = _scrollThumb = _scrollHover = _scrollPressed = null;
             _texButton = null;
             _texButtonHover = null;
             _texButtonActive = null;
@@ -377,6 +378,9 @@ namespace Dizzlow.ImpactCue
             _texControlHover = null;
 
             _titleStyle = null;
+            _hudHeadingStyle = null;
+            _measuredPartStyle = null;
+            _tacticalHudPreviewTextStyle = null;
             _subtitleStyle = null;
             _sectionCaptionStyle = null;
             _categoryButtonStyle = null;
@@ -393,7 +397,6 @@ namespace Dizzlow.ImpactCue
             _searchFieldStyle = null;
             _textFieldStyle = null;
             _sliderNumericFieldStyle = null;
-            _closeButtonStyle = null;
             _boxlessLabelStyle = null;
             _advancedBadgeStyle = null;
             _cardStyle = null;
@@ -404,7 +407,6 @@ namespace Dizzlow.ImpactCue
             _searchSuggestionTitleStyle = null;
             _searchSuggestionDetailStyle = null;
             _gameButtonTextStyle = null;
-            _gameButtonHintStyle = null;
             _tabTextStyle = null;
             _tabCenteredTextStyle = null;
             _dropdownValueStyle = null;

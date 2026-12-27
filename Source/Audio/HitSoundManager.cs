@@ -8,6 +8,7 @@ namespace Dizzlow.ImpactCue
     {
         Flesh,
         Armor,
+        Break,
         Head
     }
 
@@ -26,6 +27,7 @@ namespace Dizzlow.ImpactCue
         private static AudioSource _runtimeSource;
         private static AudioSource _previewSource;
         private static bool _selectionEventsSubscribed;
+        private static int _breakId, _breakFrame = -1;
         private static float _lastPlayedAt = -100f;
 
         private static bool _previewWhenReady;
@@ -56,6 +58,9 @@ namespace Dizzlow.ImpactCue
                 if (Plugin.HitSoundArmorEnabled == null || Plugin.HitSoundArmorEnabled.Value)
                     WarmSelection(GetPresetName(HitSoundVariant.Armor), HitSoundVariant.Armor);
 
+                if (Plugin.BreakSound.Value)
+                    WarmSelection(GetPresetName(HitSoundVariant.Break), HitSoundVariant.Break);
+
                 if (Plugin.HitSoundHeadEnabled == null || Plugin.HitSoundHeadEnabled.Value)
                     WarmSelection(GetPresetName(HitSoundVariant.Head), HitSoundVariant.Head);
             }
@@ -85,6 +90,8 @@ namespace Dizzlow.ImpactCue
             if (Plugin.HitSoundHeadEnabled != null)
                 Plugin.HitSoundHeadEnabled.SettingChanged += OnHeadEnabledChanged;
 
+            Plugin.BreakSound.SettingChanged += OnBreakChanged;
+            Plugin.BreakPreset.SettingChanged += OnBreakChanged;
             _selectionEventsSubscribed = true;
         }
 
@@ -108,7 +115,15 @@ namespace Dizzlow.ImpactCue
             if (Plugin.HitSoundHeadEnabled != null)
                 Plugin.HitSoundHeadEnabled.SettingChanged -= OnHeadEnabledChanged;
 
+            Plugin.BreakSound.SettingChanged -= OnBreakChanged;
+            Plugin.BreakPreset.SettingChanged -= OnBreakChanged;
             _selectionEventsSubscribed = false;
+        }
+
+        private static void OnBreakChanged(object sender, EventArgs args)
+        {
+            if (Plugin.BreakSound.Value && Plugin.HitSoundEnabled.Value)
+                WarmSelection(GetPresetName(HitSoundVariant.Break), HitSoundVariant.Break);
         }
 
         private static void OnBodySelectionChanged(object sender, EventArgs args)
@@ -169,6 +184,8 @@ namespace Dizzlow.ImpactCue
         internal static void Reset()
         {
             Pending.Clear();
+            _breakFrame = -1;
+            _breakId = 0;
             _lastPlayedAt = -100f;
             _previewWhenReady = false;
             _previewWhenReadySelection = null;
@@ -188,9 +205,24 @@ namespace Dizzlow.ImpactCue
             _host = null;
         }
 
+        private static bool IsBreakShot() =>
+            _breakFrame == Time.frameCount && _breakId == ShotCorrelationContext.CurrentId;
+
+        internal static void QueueBreak(bool muted)
+        {
+            if (muted || IsBreakShot()) return;
+            _breakFrame = Time.frameCount;
+            _breakId = ShotCorrelationContext.CurrentId;
+            Pending.Add(new PendingSound
+            {
+                PlayAt = AudioTime + Mathf.Max(0f, Plugin.HitSoundDelay.Value),
+                Variant = HitSoundVariant.Break
+            });
+        }
+
         internal static void QueueHit(bool headshot, bool armorHit, bool fleshHit, bool lethal, bool wasAiming)
         {
-            if (lethal)
+            if (lethal || IsBreakShot())
                 return;
             if (Plugin.HitSoundEnabled == null || !Plugin.HitSoundEnabled.Value)
                 return;
@@ -332,7 +364,7 @@ namespace Dizzlow.ImpactCue
             var pitch = Plugin.HitSoundPitch != null ? Plugin.HitSoundPitch.Value : 1f;
             if (variant == HitSoundVariant.Flesh && Plugin.HitSoundBodyPitchOffset != null)
                 pitch += Plugin.HitSoundBodyPitchOffset.Value;
-            else if (variant == HitSoundVariant.Armor && Plugin.HitSoundArmorPitchOffset != null)
+            else if ((variant is HitSoundVariant.Armor or HitSoundVariant.Break) && Plugin.HitSoundArmorPitchOffset != null)
                 pitch += Plugin.HitSoundArmorPitchOffset.Value;
             else if (variant == HitSoundVariant.Head && Plugin.HitSoundHeadPitchOffset != null)
                 pitch += Plugin.HitSoundHeadPitchOffset.Value;
@@ -378,6 +410,8 @@ namespace Dizzlow.ImpactCue
         {
             switch (variant)
             {
+                case HitSoundVariant.Break:
+                    return Plugin.BreakSound.Value;
                 case HitSoundVariant.Armor:
                     return Plugin.HitSoundArmorEnabled == null || Plugin.HitSoundArmorEnabled.Value;
                 case HitSoundVariant.Head:
@@ -391,6 +425,7 @@ namespace Dizzlow.ImpactCue
         {
             switch (variant)
             {
+                case HitSoundVariant.Break:
                 case HitSoundVariant.Armor:
                     return Plugin.HitSoundArmorVolume != null
                         ? Mathf.Clamp01(Plugin.HitSoundArmorVolume.Value)
@@ -410,6 +445,8 @@ namespace Dizzlow.ImpactCue
         {
             switch (variant)
             {
+                case HitSoundVariant.Break:
+                    return Plugin.BreakPreset.Value;
                 case HitSoundVariant.Armor:
                     return Plugin.HitSoundArmorPresetEntry != null
                         ? Plugin.HitSoundArmorPresetEntry.Value
@@ -535,7 +572,6 @@ namespace Dizzlow.ImpactCue
                 }
                 catch
                 {
-
                 }
             }
 

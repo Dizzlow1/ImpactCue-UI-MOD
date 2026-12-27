@@ -34,7 +34,7 @@ namespace Dizzlow.ImpactCue
             new HashSet<object>(ReferenceComparer.Instance);
 
         private static object _exfiltrationController;
-        private static int _capturedSceneHandle = int.MinValue;
+        private static ulong _capturedSceneHandle = ulong.MaxValue;
         private static bool _shapeDumpedThisRaid;
         private static MethodBase _capturedFromMethod;
 
@@ -45,14 +45,14 @@ namespace Dizzlow.ImpactCue
         internal static void Reset()
         {
             _exfiltrationController = null;
-            _capturedSceneHandle = int.MinValue;
+            _capturedSceneHandle = ulong.MaxValue;
             _shapeDumpedThisRaid = false;
             _capturedFromMethod = null;
             TransitRecordsInternal.Clear();
             SeenTransitObjects.Clear();
         }
 
-        internal static void ResetForNewRaid(int sceneHandle)
+        internal static void ResetForNewRaid(ulong sceneHandle)
         {
             if (_capturedSceneHandle == sceneHandle)
                 return;
@@ -181,7 +181,6 @@ namespace Dizzlow.ImpactCue
 
             var namedMembers = new[]
             {
-
                 "pointsById", "PointsById",
                 "TransitPoints", "CurrentTransitPoints", "ActiveTransitPoints",
                 "AvailableTransitPoints", "EligibleTransitPoints", "Transitions",
@@ -332,7 +331,6 @@ namespace Dizzlow.ImpactCue
                     if (LooksLikeExfiltrationController(value))
                         return value;
                 }
-
             }
             catch { }
 
@@ -641,7 +639,7 @@ namespace Dizzlow.ImpactCue
             try
             {
                 var builder = new StringBuilder(8192);
-                builder.AppendLine("=== ImpactCue SPT 4.1.6 Runtime Audit ===");
+                builder.AppendLine("=== ImpactCue SPT 5.0.0 Runtime Audit ===");
                 builder.AppendLine("UTC: " + DateTime.UtcNow.ToString("O"));
                 builder.AppendLine("Init hook: " +
                     (sourceMethod != null

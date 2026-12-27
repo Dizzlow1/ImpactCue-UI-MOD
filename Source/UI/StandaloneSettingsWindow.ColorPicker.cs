@@ -99,8 +99,13 @@ namespace Dizzlow.ImpactCue
             if (entry == null)
                 return;
 
-            var color = entry.BoxedValue is Color c ? c : Color.white;
             var rect = GUILayoutUtility.GetRect(150f, 32f, GUILayout.ExpandWidth(true), GUILayout.Height(32f));
+            DrawColorFieldAt(rect, entry);
+        }
+
+        private static void DrawColorFieldAt(Rect rect, ConfigEntryBase entry)
+        {
+            var color = entry.BoxedValue is Color c ? c : Color.white;
             var e = Event.current;
             var hovered = e != null && rect.Contains(e.mousePosition);
 
@@ -191,7 +196,6 @@ namespace Dizzlow.ImpactCue
 
             CloseColorPicker();
             e.Use();
-
         }
 
         private static void DrawColorPickerOverlayWindow()
@@ -213,7 +217,7 @@ namespace Dizzlow.ImpactCue
             _colorPickerRect = GUI.Window(
                 ColorPickerWindowId,
                 _colorPickerRect,
-                DrawColorPickerWindow,
+                (DrawColorPickerWindowCallback ??= (System.Action<int>)DrawColorPickerWindow),
                 GUIContent.none,
                 GUIStyle.none);
             ClampColorPickerToScreen();
@@ -279,8 +283,6 @@ namespace Dizzlow.ImpactCue
 
             GUI.DragWindow(new Rect(0f, 0f, full.width - 42f, 36f));
         }
-
-
 
         private static void DrawColorPresetPalette(Rect rect)
         {

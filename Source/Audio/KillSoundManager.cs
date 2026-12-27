@@ -465,7 +465,6 @@ namespace Dizzlow.ImpactCue
 
             if (!TryPlay(source, clip, volume, pitch, pan, preview))
             {
-
                 RecoverSource(preview);
                 source = preview ? _previewSource : _runtimeSource;
                 if (!TryPlay(source, clip, volume, pitch, pan, preview))
@@ -592,7 +591,6 @@ namespace Dizzlow.ImpactCue
                 }
                 catch
                 {
-
                 }
             }
 
@@ -659,7 +657,6 @@ namespace Dizzlow.ImpactCue
 
         private static void OnAudioConfigurationChanged(bool deviceWasChanged)
         {
-
             DestroySource(ref _runtimeSource);
             DestroySource(ref _previewSource);
             ClearClipCache();
@@ -794,7 +791,7 @@ namespace Dizzlow.ImpactCue
             var generation = _clipGeneration;
             LoadingCustomClips[key] = generation;
             LoadingCustomSelections[selection] = generation;
-            Plugin.Instance.StartCoroutine(LoadCompressedCustomClipCoroutine(fullPath, key, selection, generation));
+            Plugin.Instance.Host.StartCoroutine(LoadCompressedCustomClipCoroutine(fullPath, key, selection, generation));
         }
 
         private static IEnumerator LoadCompressedCustomClipCoroutine(string fullPath, string key, string selection, int generation)

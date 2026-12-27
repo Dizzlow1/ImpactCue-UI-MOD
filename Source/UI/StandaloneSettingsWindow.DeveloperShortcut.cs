@@ -19,7 +19,7 @@ namespace Dizzlow.ImpactCue
 
         private static void DrawDeveloperShortcutOverlay(Rect navigationRect, NavigationDock dock)
         {
-            const float buttonSize = 48f;
+            const float buttonSize = 38f;
             const float edgeInset = 12f;
 
             Rect buttonRect;
@@ -161,7 +161,7 @@ namespace Dizzlow.ImpactCue
                         hideFlags = HideFlags.HideAndDontSave
                     };
 
-                    if (!texture.LoadImage(bytes, true))
+                    if (!ImageConversion.LoadImage(texture, bytes, true))
                     {
                         UnityEngine.Object.Destroy(texture);
                         return null;
@@ -219,7 +219,7 @@ namespace Dizzlow.ImpactCue
                         hideFlags = HideFlags.HideAndDontSave
                     };
 
-                    if (!texture.LoadImage(bytes, true))
+                    if (!ImageConversion.LoadImage(texture, bytes, true))
                     {
                         UnityEngine.Object.Destroy(texture);
                         return null;

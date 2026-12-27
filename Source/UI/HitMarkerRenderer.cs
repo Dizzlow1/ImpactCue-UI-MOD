@@ -7,7 +7,6 @@ namespace Dizzlow.ImpactCue
     {
         private static void DrawHitMarker(bool editing, bool previewing)
         {
-
             var hit = CombatRuntime.CurrentHit;
             if (!previewing && hit == null)
                 return;
@@ -36,13 +35,27 @@ namespace Dizzlow.ImpactCue
                 Mathf.Clamp01(Plugin.HitMarkerX.Value) * screenWidth,
                 Mathf.Clamp01(Plugin.HitMarkerY.Value) * screenHeight);
 
+            if (!previewing && Plugin.DynamicMarker.Value && hit.Point.sqrMagnitude > 0.00001f)
+            {
+                var camera = CrosshairTargetDetector.ResolveCamera();
+                if (camera != null)
+                {
+                    var point = camera.WorldToViewportPoint(hit.Point);
+                    if (point.z > 0f && point.x >= 0f && point.x <= 1f && point.y >= 0f && point.y <= 1f)
+                        center = new Vector2(point.x * screenWidth, (1f - point.y) * screenHeight);
+                }
+            }
+
             var finalGap = Math.Max(2f, Plugin.MarkerGap.Value) * scale;
             var gap = Mathf.Lerp(finalGap + 10f * scale, finalGap, settle);
             var length = 11f * scale;
             var thickness = Mathf.Max(0.8f, Plugin.MarkerThickness.Value * scale);
 
             var baseColor = Plugin.HitMarkerColor.Value;
-            if (!previewing && hit.Kind == ImpactKind.Kill && Plugin.UseKillMarkerColor.Value)
+            var customHead = !previewing && hit.IsHeadshot && Plugin.SeparateHead.Value;
+            if (customHead && Plugin.UseHeadshotMarkerColor.Value)
+                baseColor = Plugin.HeadshotHitMarkerColor.Value;
+            else if (!previewing && hit.Kind == ImpactKind.Kill && Plugin.UseKillMarkerColor.Value)
                 baseColor = Plugin.KillMarkerColor.Value;
             else if (!previewing && hit.Kind == ImpactKind.Head && Plugin.UseHeadshotMarkerColor.Value)
                 baseColor = Plugin.HeadshotHitMarkerColor.Value;
@@ -51,7 +64,7 @@ namespace Dizzlow.ImpactCue
             var opacity = Mathf.Clamp01(Plugin.GlobalHudOpacity.Value);
             var shadow = new Color(0f, 0f, 0f, 0.50f * alpha * opacity);
 
-            var markerStyle = Plugin.HitMarkerStyle.Value;
+            var markerStyle = customHead ? Plugin.HeadStyle.Value : Plugin.HitMarkerStyle.Value;
             DrawMarkerStyle(center, gap, length, thickness, shadow, scale, true, markerStyle);
             DrawMarkerStyle(center, gap, length, thickness, color, scale, false, markerStyle);
 
@@ -105,6 +118,5 @@ namespace Dizzlow.ImpactCue
             var offset = shadow ? new Vector2(1.1f * scale, 1.1f * scale) : Vector2.zero;
             DrawRotatedBar(pivot + offset, length, thickness, angle, color);
         }
-
     }
 }

@@ -37,13 +37,14 @@ namespace Dizzlow.ImpactCue
         internal static bool IsShareable(string section, string key)
         {
             if (string.IsNullOrEmpty(section) || string.IsNullOrEmpty(key) ||
+                section == "99. Internal" && key.EndsWith(" Applied", StringComparison.Ordinal) ||
                 section.StartsWith("00. Internal", StringComparison.OrdinalIgnoreCase) ||
                 section.StartsWith("10. Advanced", StringComparison.OrdinalIgnoreCase) &&
                 (key == "Developer Tools" || key == "Debug Logging"))
                 return false;
 
             if (section == "01. General" &&
-                (key == "Language" || key == "Standalone Settings Hotkey" ||
+                (key == "Language" || key == "HUD Toggle Key" || key == "Standalone Settings Hotkey" ||
                  key == "HUD Position Edit Mode" || key == "HUD Click To Settings"))
                 return false;
 
@@ -231,7 +232,9 @@ namespace Dizzlow.ImpactCue
                     throw new FormatException("Invalid legacy share code.");
                 foreach (var row in envelope.settings)
                 {
-                    if (row == null || !IsShareable(row.section, row.key) || !IsSafeValue(row.value))
+                    if (row == null || !IsSafeValue(row.value)) throw new FormatException("Invalid setting.");
+                    if (row.section == "99. Internal" && row.key != null && row.key.EndsWith(" Applied", StringComparison.Ordinal)) continue;
+                    if (!IsShareable(row.section, row.key))
                         throw new FormatException("Share code contains an unsafe setting.");
                     var name = row.section + "\u001f" + row.key;
                     if (!seenNames.Add(name)) throw new FormatException("Duplicate setting in share code.");
@@ -291,7 +294,6 @@ namespace Dizzlow.ImpactCue
             Plugin.BeginConfigWriteBatch();
             try { foreach (var change in changes) change.Key.SetSerializedValue(change.Value); }
             finally { Plugin.EndConfigWriteBatch(true); }
-            StandaloneSettingsWindow.MarkLayoutDirty();
         }
     }
 }

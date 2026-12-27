@@ -49,6 +49,7 @@ namespace Dizzlow.ImpactCue
                     layout.SubcategoryOrder = attributes.StandaloneSubcategoryOrder.Value;
             }
 
+            layout.MajorCategory = MenuSections.Route(layout.MajorCategory, layout.SubcategoryId);
             metadata.MajorCategoryId = layout.MajorCategory;
             metadata.MajorCategoryLabel = SettingsMetadataCatalog.GetMajorCategoryLabel(layout.MajorCategory);
             metadata.SubcategoryId = string.IsNullOrWhiteSpace(layout.SubcategoryId)
@@ -61,9 +62,11 @@ namespace Dizzlow.ImpactCue
                 string.IsNullOrWhiteSpace(layout.CompactFallback)
                     ? metadata.Category
                     : layout.CompactFallback);
-            metadata.Name = attributes != null && !string.IsNullOrWhiteSpace(attributes.DispName)
-                ? attributes.DispName
-                : LocalizationManager.GetSettingName(section, key);
+            if (metadata.SubcategoryId is "health" or "breath_bar")
+                metadata.SubcategoryLabel = LocalizationManager.GetUiText("settings.subcategory." + metadata.SubcategoryId, metadata.SubcategoryLabel);
+            metadata.Name = LocalizationManager.GetSettingName(section, key);
+            if (metadata.Name == key && !string.IsNullOrWhiteSpace(attributes?.DispName))
+                metadata.Name = attributes.DispName;
             metadata.Description = attributes != null && !string.IsNullOrWhiteSpace(attributes.Description)
                 ? attributes.Description
                 : LocalizationManager.GetSettingDescription(

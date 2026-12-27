@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace Dizzlow.ImpactCue
 {
-
     internal static class BossIconResolver
     {
         private static Texture2D _star;

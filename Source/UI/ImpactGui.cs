@@ -36,6 +36,7 @@ namespace Dizzlow.ImpactCue
             PlayerStatusHoldBreath,
             CurrentWeaponHud,
             StaminaHud,
+            RaidStats,
             ArmorZonesHud,
             ArmorZonesFront,
             ArmorZonesBack,
@@ -79,6 +80,7 @@ namespace Dizzlow.ImpactCue
         internal static void Draw()
         {
             var editing = Plugin.HudPositionEditMode.Value && !StandaloneSettingsWindow.IsOpen;
+            if (editing && FinishLayoutRequested()) return;
             BeginHudEditorGuideFrame(editing);
 
             if (!editing && (_dragTarget != DragTarget.None || _hudConfigBatchActive))
@@ -89,9 +91,9 @@ namespace Dizzlow.ImpactCue
             if (currentEvent != null && !editing && currentEvent.type != EventType.Repaint)
                 return;
 
-            var previewing = editing;
+            var previewing = editing || StandaloneSettingsWindow.Previewing;
 
-            if (!Plugin.ImpactCueEnabled.Value)
+            if (!previewing && (!Plugin.ImpactCueEnabled.Value || RaidReadout.Hidden))
             {
                 if (_dragTarget != DragTarget.None || _hudConfigBatchActive)
                     CancelHudInteraction(true);
@@ -129,11 +131,12 @@ namespace Dizzlow.ImpactCue
             try
             {
                 GUI.depth = -1000;
+                DrawRaidReadout(editing, previewing);
 
                 using (HudPerformanceDiagnostics.MeasureDraw(HudPerformanceDiagnostics.Metric.RaidLocation))
-                    DrawRaidLocationBanner(editing);
+                    DrawRaidLocationBanner(editing, previewing);
                 using (HudPerformanceDiagnostics.MeasureDraw(HudPerformanceDiagnostics.Metric.Crosshair))
-                    DrawCrosshair();
+                    DrawCrosshair(previewing);
 
                 if (Plugin.EnableHitMarker.Value)
                     using (HudPerformanceDiagnostics.MeasureDraw(HudPerformanceDiagnostics.Metric.HitMarker))
@@ -159,7 +162,8 @@ namespace Dizzlow.ImpactCue
                         }
                         else
                         {
-                            ArmorHitIconRenderer.Draw();
+                            if (previewing) ArmorHitIconRenderer.DrawHudEditorPreview();
+                            else ArmorHitIconRenderer.Draw();
                         }
                     }
                 }
@@ -187,7 +191,7 @@ namespace Dizzlow.ImpactCue
                 using (HudPerformanceDiagnostics.MeasureDraw(HudPerformanceDiagnostics.Metric.MagazineHud))
                     DrawMagazineHud(editing, previewing);
                 using (HudPerformanceDiagnostics.MeasureDraw(HudPerformanceDiagnostics.Metric.ArmorCondition))
-                    DrawArmorZonesHud(editing);
+                    DrawArmorZonesHud(editing, previewing);
 
                 if (Plugin.ShouldRenderStaminaHud(editing, previewing))
                     using (HudPerformanceDiagnostics.MeasureDraw(HudPerformanceDiagnostics.Metric.StaminaHud))
@@ -197,9 +201,9 @@ namespace Dizzlow.ImpactCue
                     using (HudPerformanceDiagnostics.MeasureDraw(HudPerformanceDiagnostics.Metric.RaidCompass))
                         DrawRaidCompass(editing, previewing);
 
-                if (Plugin.BtrPassengerHudEnabled != null && Plugin.BtrPassengerHudEnabled.Value && editing)
+                if (Plugin.BtrPassengerHudEnabled != null && Plugin.BtrPassengerHudEnabled.Value && previewing)
                     using (HudPerformanceDiagnostics.MeasureDraw(HudPerformanceDiagnostics.Metric.BtrPassenger))
-                        DrawBtrPassengerHud(true);
+                        DrawBtrPassengerHud(editing, true);
 
                 if (editing)
                 {
@@ -289,13 +293,11 @@ namespace Dizzlow.ImpactCue
 
             _feedNameStyle.font = _killFeedFont;
             _feedDistanceStyle.font = _killFeedFont;
-            WeaponTextWidthCache.Clear();
-            _weaponTextWidthFontSize = -1;
-            _cachedFeedWidthScale = -1f;
         }
 
         internal static void ReleaseKillFeedFontResources()
         {
+            ClearFeedMeasurements();
             if (_killFeedFont != null)
             {
                 try { UnityEngine.Object.Destroy(_killFeedFont); } catch { }
@@ -305,6 +307,5 @@ namespace Dizzlow.ImpactCue
             if (_feedDistanceStyle != null) _feedDistanceStyle.font = null;
             _appliedKillFeedFontName = string.Empty;
         }
-
     }
 }

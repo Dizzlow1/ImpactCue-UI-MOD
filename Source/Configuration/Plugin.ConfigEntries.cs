@@ -6,7 +6,6 @@ namespace Dizzlow.ImpactCue
 {
     public sealed partial class Plugin
     {
-
         internal static ConfigEntry<string> InterfaceLanguage;
         internal static ConfigEntry<KeyCode> StandaloneSettingsHotkey;
         internal static ConfigEntry<bool> ImpactCueEnabled;
@@ -498,6 +497,7 @@ internal static ConfigEntry<bool> PreviewNormalKillSoundAction;
         internal static ConfigEntry<float> UiHudPanelHeight;
         internal static ConfigEntry<Color> UiInterfaceTint;
         internal static ConfigEntry<float> UiFontScale;
+        internal static ConfigEntry<bool> UiReduceMotion;
         internal static ConfigEntry<string> UiFontName;
         internal static ConfigEntry<string> UiNavigationPlacement;
         internal static ConfigEntry<string> UiFavoriteSettings;
@@ -541,7 +541,6 @@ internal static ConfigEntry<bool> PreviewNormalKillSoundAction;
                 Order = -10000
             };
         }
-
 
         private static ConfigurationManagerAttributes HealthHudUi(int order, string displayName = null)
         {

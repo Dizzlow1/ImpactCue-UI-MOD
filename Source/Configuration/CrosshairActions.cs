@@ -200,11 +200,7 @@ namespace Dizzlow.ImpactCue
             finally
             {
                 config.SaveOnConfigSet = previousSaveOnSet;
-                try { config.Save(); }
-                catch (Exception ex)
-                {
-                    Log?.LogWarning("Crosshair config save failed: " + ex.GetType().Name + ": " + ex.Message);
-                }
+                SaveConfig();
             }
         }
     }

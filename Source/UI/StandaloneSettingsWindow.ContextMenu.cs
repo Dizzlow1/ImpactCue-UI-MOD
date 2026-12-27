@@ -15,14 +15,14 @@ namespace Dizzlow.ImpactCue
             if (entry == null)
                 return;
 
-            var width = compact ? 28f : 30f;
-            var height = 26f;
+            var width = compact ? 30f : 32f;
+            var height = 30f;
             var rect = GUILayoutUtility.GetRect(width, height, GUILayout.Width(width), GUILayout.Height(height));
             var clicked = GUI.Button(rect, GUIContent.none, _settingMenuButtonStyle);
             if (Event.current == null || Event.current.type == EventType.Repaint)
             {
                 EnsureControlImageTextures();
-                var iconSize = 15f;
+                var iconSize = 16f;
                 var iconRect = new Rect(
                     rect.center.x - iconSize * 0.5f,
                     rect.center.y - iconSize * 0.5f,
@@ -48,7 +48,6 @@ namespace Dizzlow.ImpactCue
 
             CloseColorPicker();
             CloseSelectionPopup();
-            CloseWhatsNew();
             CloseInterfacePreferences();
 
             _settingContextEntry = entry;
@@ -101,7 +100,6 @@ namespace Dizzlow.ImpactCue
 
             CloseSettingContextMenu();
             e.Use();
-
         }
 
         private static void DrawSettingContextOverlayWindow()
@@ -124,12 +122,11 @@ namespace Dizzlow.ImpactCue
             _settingContextRect = GUI.Window(
                 SettingContextWindowId,
                 _settingContextRect,
-                DrawSettingContextWindow,
+                (DrawSettingContextWindowCallback ??= (System.Action<int>)DrawSettingContextWindow),
                 GUIContent.none,
                 GUIStyle.none);
             ClampSettingContextToScreen();
         }
-
 
         private static void ClampSettingContextToScreen()
         {
@@ -152,7 +149,7 @@ namespace Dizzlow.ImpactCue
             var full = new Rect(0f, 0f, _settingContextRect.width, _settingContextRect.height);
             DrawRoundedPanelApprox(
                 full,
-                new Color(0.027f, 0.031f, 0.040f, 0.995f),
+                SettingsUiTheme.Colors.CardSurface,
                 new Color(1f, 1f, 1f, 0.055f),
                 8f);
 
@@ -163,7 +160,6 @@ namespace Dizzlow.ImpactCue
                 TruncateSettingContextValue(GetEntryDisplayValue(entry), 32),
                 _smallStyle);
 
-            DrawSolidRect(new Rect(12f, 56f, full.width - 24f, 1f), new Color(1f, 1f, 1f, 0.07f));
 
             var y = 63f;
             if (entry.SettingType == typeof(KeyCode))
@@ -197,7 +193,6 @@ namespace Dizzlow.ImpactCue
                     return;
                 }
                 y += 36f;
-                DrawSolidRect(new Rect(12f, y - 3f, full.width - 24f, 1f), new Color(1f, 1f, 1f, 0.06f));
             }
 
             var favorite = IsFavoriteSetting(entry);
@@ -224,7 +219,6 @@ namespace Dizzlow.ImpactCue
             }
             y += 36f;
 
-            DrawSolidRect(new Rect(12f, y - 3f, full.width - 24f, 1f), new Color(1f, 1f, 1f, 0.06f));
 
             if (DrawSettingContextItem(
                     new Rect(8f, y, full.width - 16f, 30f),
@@ -254,7 +248,6 @@ namespace Dizzlow.ImpactCue
             }
             y += 36f;
 
-            DrawSolidRect(new Rect(12f, y - 3f, full.width - 24f, 1f), new Color(1f, 1f, 1f, 0.06f));
             DrawSettingContextDefaultFooter(entry, new Rect(14f, y + 2f, full.width - 28f, 26f));
         }
 
@@ -316,7 +309,7 @@ namespace Dizzlow.ImpactCue
                         textLeft = rect.x + 34f;
                     }
 
-                    GUI.Label(new Rect(textLeft, rect.y, rect.xMax - textLeft - 11f, rect.height), label, style);
+                    DrawFittedMenuLabel(new Rect(textLeft, rect.y, rect.xMax - textLeft - 11f, rect.height), label, style);
                 }
                 finally
                 {

@@ -128,7 +128,7 @@ namespace Dizzlow.ImpactCue
                         color = new Color(0.93f, 0.88f, 0.74f, 1f);
                         break;
                     case KillEffectPreset.RadialBurst:
-                        color = new Color(1.00f, 0.48f, 0.16f, 1f);
+                        color = new Color(.31f, .68f, 1f, 1f);
                         break;
                     case KillEffectPreset.DiamondBurst:
                         color = new Color(0.30f, 0.92f, 1.00f, 1f);

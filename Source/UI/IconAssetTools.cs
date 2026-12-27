@@ -155,6 +155,5 @@ namespace Dizzlow.ImpactCue
                 (byte)((a.b + b.b + c.b + d.b) / 4),
                 255);
         }
-
     }
 }

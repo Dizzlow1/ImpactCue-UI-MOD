@@ -1,186 +1,89 @@
 using System;
-using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
+using EFT.UI;
+using Il2CppInterop.Runtime.InteropTypes;
 using UnityEngine;
 
-namespace Dizzlow.ImpactCue
+namespace Dizzlow.ImpactCue;
+
+internal static class VanillaHudController
 {
-    internal static class VanillaHudController
+    private static EftBattleUIScreen _screen;
+    private static CanvasGroup _group;
+    private static bool _added;
+    private static float _originalAlpha;
+    private static bool _interactive, _blocks;
+    private static float _nextCheck, _nextWarning;
+
+    internal static void Bind(object screen)
     {
-        private sealed class PanelState
+        var battle = screen as EftBattleUIScreen ?? (screen as Il2CppObjectBase)?.TryCast<EftBattleUIScreen>();
+        if (battle == null) return;
+        if (_screen != battle)
         {
-            internal GameObject GameObject;
-            internal CanvasGroup CanvasGroup;
-            internal bool AddedCanvasGroup;
-            internal bool Suppressed;
-            internal float OriginalAlpha = 1f;
-            internal bool OriginalInteractable = true;
-            internal bool OriginalBlocksRaycasts = true;
-            internal bool OriginalIgnoreParentGroups;
+            Restore();
+            _screen = battle;
         }
+        ApplySuppression();
+    }
 
-        private static object _battleUi;
-        private static float _nextApplyAt;
-        private static readonly Dictionary<string, PanelState> Panels =
-            new Dictionary<string, PanelState>(StringComparer.Ordinal);
+    internal static void Update(float now)
+    {
+        if (now < _nextCheck) return;
+        _nextCheck = now + 0.25f;
+        ApplySuppression();
+    }
 
-        internal static void Bind(object battleUi)
+    private static void ApplySuppression()
+    {
+        try
         {
-            if (battleUi == null)
+            if (_screen == null || !Plugin.ImpactCueEnabled.Value || !Plugin.HideVanillaAmmoPanel.Value || RaidReadout.Hidden)
+            {
+                Restore();
                 return;
-
-            if (!ReferenceEquals(_battleUi, battleUi))
-            {
-                RestoreAllPanels();
-                _battleUi = battleUi;
-                Panels.Clear();
             }
-
-            ApplySuppression();
+            var panel = _screen._ammoCountPanel;
+            if (panel == null) { Restore(); return; }
+            if (_group == null || _group.gameObject != panel.gameObject)
+            {
+                Restore();
+                var existing = panel.gameObject.GetComponent<CanvasGroup>();
+                _added = existing == null;
+                _group = _added ? panel.gameObject.AddComponent<CanvasGroup>() : existing;
+                if (_group == null) return;
+                _originalAlpha = _group.alpha;
+                _interactive = _group.interactable;
+                _blocks = _group.blocksRaycasts;
+            }
+            _group.alpha = 0f;
+            _group.interactable = false;
+            _group.blocksRaycasts = false;
         }
-
-        internal static void Update(float now)
+        catch (Exception ex)
         {
-            if (now < _nextApplyAt)
-                return;
-
-            _nextApplyAt = now + 0.25f;
-            ApplySuppression();
+            var now = Time.realtimeSinceStartup;
+            if (now < _nextWarning) return;
+            _nextWarning = now + 30f;
+            Plugin.Log?.LogWarning("Ammo panel: " + ex.Message);
         }
+    }
 
-        internal static void ApplySuppression()
-        {
-            if (_battleUi == null)
-                return;
+    private static void Restore()
+    {
+        var group = _group;
+        _group = null;
+        if (group == null) return;
+        group.alpha = _originalAlpha;
+        group.interactable = _interactive;
+        group.blocksRaycasts = _blocks;
+        if (_added) UnityEngine.Object.Destroy(group);
+    }
 
-            var impactCueEnabled = Plugin.ImpactCueEnabled == null || Plugin.ImpactCueEnabled.Value;
-            ApplyPanel("_ammoCountPanel", impactCueEnabled && Plugin.HideVanillaAmmoPanel != null && Plugin.HideVanillaAmmoPanel.Value);
-        }
-
-        internal static void Reset()
-        {
-            RestoreAllPanels();
-            Panels.Clear();
-            _battleUi = null;
-            _nextApplyAt = 0f;
-        }
-
-        private static void ApplyPanel(string fieldName, bool hide)
-        {
-            var state = ResolvePanel(fieldName);
-            if (state == null || state.GameObject == null || state.CanvasGroup == null)
-                return;
-
-            try
-            {
-                if (hide)
-                {
-                    if (!state.Suppressed)
-                    {
-                        state.OriginalAlpha = state.CanvasGroup.alpha;
-                        state.OriginalInteractable = state.CanvasGroup.interactable;
-                        state.OriginalBlocksRaycasts = state.CanvasGroup.blocksRaycasts;
-                        state.OriginalIgnoreParentGroups = state.CanvasGroup.ignoreParentGroups;
-                        state.Suppressed = true;
-                    }
-
-                    state.CanvasGroup.alpha = 0f;
-                    state.CanvasGroup.interactable = false;
-                    state.CanvasGroup.blocksRaycasts = false;
-                }
-                else if (state.Suppressed)
-                {
-                    RestorePanel(state);
-                }
-            }
-            catch
-            {
-            }
-        }
-
-        private static PanelState ResolvePanel(string fieldName)
-        {
-            if (Panels.TryGetValue(fieldName, out var cached))
-                return cached;
-
-            if (_battleUi == null)
-                return null;
-
-            try
-            {
-                var field = AccessTools.Field(_battleUi.GetType(), fieldName);
-                if (field == null)
-                    return null;
-
-                var value = field.GetValue(_battleUi);
-                GameObject gameObject = null;
-                if (value is GameObject direct)
-                    gameObject = direct;
-                else if (value is Component component)
-                    gameObject = component.gameObject;
-                else if (value != null)
-                {
-                    var property = value.GetType().GetProperty(
-                        "gameObject",
-                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                    gameObject = property != null ? property.GetValue(value, null) as GameObject : null;
-                }
-
-                if (gameObject == null)
-                    return null;
-
-                var canvasGroup = gameObject.GetComponent<CanvasGroup>();
-                var addedCanvasGroup = false;
-                if (canvasGroup == null)
-                {
-                    canvasGroup = gameObject.AddComponent<CanvasGroup>();
-                    addedCanvasGroup = canvasGroup != null;
-                }
-
-                if (canvasGroup == null)
-                    return null;
-
-                var state = new PanelState
-                {
-                    GameObject = gameObject,
-                    CanvasGroup = canvasGroup,
-                    AddedCanvasGroup = addedCanvasGroup
-                };
-                Panels[fieldName] = state;
-                return state;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        private static void RestorePanel(PanelState state)
-        {
-            if (state == null || state.CanvasGroup == null || !state.Suppressed)
-                return;
-
-            try
-            {
-                state.CanvasGroup.alpha = state.OriginalAlpha;
-                state.CanvasGroup.interactable = state.OriginalInteractable;
-                state.CanvasGroup.blocksRaycasts = state.OriginalBlocksRaycasts;
-                state.CanvasGroup.ignoreParentGroups = state.OriginalIgnoreParentGroups;
-            }
-            catch
-            {
-            }
-            finally
-            {
-                state.Suppressed = false;
-            }
-        }
-
-        private static void RestoreAllPanels()
-        {
-            foreach (var pair in Panels)
-                RestorePanel(pair.Value);
-        }
+    internal static void Reset()
+    {
+        _screen = null;
+        _nextCheck = 0f;
+        try { Restore(); }
+        catch (Exception ex) { Plugin.Debug("Ammo panel reset: " + ex.Message); }
     }
 }

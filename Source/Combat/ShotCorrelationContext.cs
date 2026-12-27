@@ -33,6 +33,8 @@ namespace Dizzlow.ImpactCue
 
         private static List<Context> Stack => _stack ??= new List<Context>(4);
 
+        internal static int CurrentId => _stack is { Count: > 0 } ? _stack[^1].Id : 0;
+
         internal static void Reset()
         {
             _stack?.Clear();

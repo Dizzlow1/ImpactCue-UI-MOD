@@ -93,7 +93,6 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-
         private static string GetCurrentWeaponHudLabel()
         {
             var language = LocalizationManager.ActiveLanguageCode ?? string.Empty;
@@ -197,6 +196,5 @@ namespace Dizzlow.ImpactCue
                 GUI.color = previousGuiColor;
             }
         }
-
     }
 }

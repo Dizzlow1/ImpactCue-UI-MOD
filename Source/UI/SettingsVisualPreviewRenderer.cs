@@ -17,21 +17,21 @@ namespace Dizzlow.ImpactCue
         {
             new KillFeedEntry
             {
-                Killer = "DIZZLOW", Victim = "SCAV", WeaponShortName = "AKM", WeaponTemplateId = "59d6088586f774275f37482f", DistanceMeters = 42f,
+                Killer = "DIZZLOW", Victim = "SCAV", VictimLevel = 7, WeaponShortName = "AKM", WeaponTemplateId = "59d6088586f774275f37482f", DistanceMeters = 42f,
                 Headshot = true, LocalKill = true, KillerFaction = ImpactFaction.USEC,
                 VictimFaction = ImpactFaction.Scav, KillerBoss = ImpactBoss.None, VictimBoss = ImpactBoss.None,
                 KillerAssetHint = "usec", VictimAssetHint = "scav"
             },
             new KillFeedEntry
             {
-                Killer = "BEAR-7", Victim = "RAIDER", WeaponShortName = "AKS-74U", WeaponTemplateId = "57dc2fa62459775949412633", DistanceMeters = 31f,
+                Killer = "BEAR-7", Victim = "RAIDER", VictimLevel = 24, WeaponShortName = "AKS-74U", WeaponTemplateId = "57dc2fa62459775949412633", DistanceMeters = 31f,
                 Headshot = false, LocalKill = false, KillerFaction = ImpactFaction.BEAR,
                 VictimFaction = ImpactFaction.Raider, KillerBoss = ImpactBoss.None, VictimBoss = ImpactBoss.None,
                 KillerAssetHint = "bear", VictimAssetHint = "scav"
             },
             new KillFeedEntry
             {
-                Killer = "KNIGHT", Victim = "PMC", WeaponShortName = "APB", WeaponTemplateId = "5abccb7dd8ce87001773e277", DistanceMeters = 68f,
+                Killer = "KNIGHT", Victim = "PMC", VictimLevel = 46, WeaponShortName = "APB", WeaponTemplateId = "5abccb7dd8ce87001773e277", DistanceMeters = 68f,
                 Headshot = false, LocalKill = false, KillerFaction = ImpactFaction.Guard,
                 VictimFaction = ImpactFaction.USEC, KillerBoss = ImpactBoss.Knight, VictimBoss = ImpactBoss.None,
                 KillerAssetHint = "boss", VictimAssetHint = "usec"

@@ -4,10 +4,9 @@ using EFT.Quests;
 
 namespace Dizzlow.ImpactCue
 {
-
     internal static class QuestRuntimeCache
     {
-        internal static bool TryCopyStartedQuests(Player player, List<QuestDataClass> destination, out object sourceCollection)
+        internal static bool TryCopyStartedQuests(Player player, List<QuestStatusData> destination, out object sourceCollection)
         {
             sourceCollection = null;
             if (destination == null)
@@ -21,7 +20,7 @@ namespace Dizzlow.ImpactCue
             {
                 var controller = player.QuestController;
                 var book = controller != null ? controller.Quests : null;
-                var quests = book != null ? book.list_1 : null;
+                var quests = book != null ? book._questsData : null;
                 if (quests == null)
                     return false;
 
@@ -56,7 +55,7 @@ namespace Dizzlow.ImpactCue
             {
                 var controller = player.QuestController;
                 var book = controller != null ? controller.Quests : null;
-                var quests = book != null ? book.list_1 : null;
+                var quests = book != null ? book._questsData : null;
                 if (quests == null)
                     return false;
 
@@ -75,7 +74,7 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-        internal static bool TryGetFinishConditions(QuestDataClass quest, out IEnumerable<Condition> conditions)
+        internal static bool TryGetFinishConditions(QuestStatusData quest, out IEnumerable<Condition> conditions)
         {
             conditions = null;
             if (quest == null || quest.Template == null || quest.Template.Conditions == null)
@@ -99,7 +98,7 @@ namespace Dizzlow.ImpactCue
 
         internal static int FingerprintConditionCompletion(
             Player player,
-            QuestDataClass quest,
+            QuestStatusData quest,
             IEnumerable<Condition> conditions,
             int maxConditions)
         {
@@ -158,7 +157,7 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-        internal static bool IsConditionComplete(Player player, QuestDataClass quest, Condition condition)
+        internal static bool IsConditionComplete(Player player, QuestStatusData quest, Condition condition)
         {
             if (player == null || quest == null || condition == null)
                 return false;
@@ -189,7 +188,7 @@ namespace Dizzlow.ImpactCue
             }
         }
 
-        internal static string ResolveDisplayName(QuestDataClass quest)
+        internal static string ResolveDisplayName(QuestStatusData quest)
         {
             if (quest == null)
                 return "QUEST";

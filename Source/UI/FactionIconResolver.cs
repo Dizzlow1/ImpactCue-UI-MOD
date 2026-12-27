@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace Dizzlow.ImpactCue
 {
-
     internal static class FactionIconResolver
     {
         private sealed class CacheState
@@ -720,6 +719,5 @@ namespace Dizzlow.ImpactCue
                 return false;
             }
         }
-
     }
 }

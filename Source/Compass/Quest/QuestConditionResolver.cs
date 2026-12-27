@@ -3,7 +3,6 @@ using EFT.Quests;
 
 namespace Dizzlow.ImpactCue
 {
-
     internal static class QuestConditionResolver
     {
         internal sealed class Context
@@ -29,7 +28,17 @@ namespace Dizzlow.ImpactCue
             switch (condition)
             {
                 case ConditionZone zone:
-                    return context.EmitZone != null && context.EmitZone(zone.zoneId);
+                    {
+                    var zones = zone.zoneIds;
+                    if (zones == null || context.EmitZone == null)
+                        return false;
+
+                    var added = false;
+                    for (var i = 0; i < zones.Length; i++)
+                        if (!string.IsNullOrWhiteSpace(zones[i]))
+                            added |= context.EmitZone(zones[i]);
+                    return added;
+                }
 
                 case ConditionLaunchFlare flare:
                     return context.EmitZone != null && context.EmitZone(flare.zoneID);
