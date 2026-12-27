@@ -18,9 +18,8 @@ if (!(Test-Path -LiteralPath "$SptPath\BepInEx\interop\Assembly-CSharp.dll")) {
 }
 $stage = Join-Path "$root\obj" ("build-" + [guid]::NewGuid().ToString('N'))
 $client = "$stage\release\BepInEx\plugins\ImpactCue-UI-MOD"
-$server = "$stage\release\SPT_Runtime\user\mods\ImpactCue-WebConfig"
 $source = "$stage\source\$name-Source"
-foreach ($path in @("$client\Native",$server,$source)) {
+foreach ($path in @("$client\Native",$source)) {
     New-Item -ItemType Directory -Path $path -Force | Out-Null
 }
 & $rust --edition 2024 --test $native --target x86_64-pc-windows-msvc -C debuginfo=0 -o "$stage\tests.exe"
@@ -29,21 +28,17 @@ if ($LASTEXITCODE) { throw 'Rust test build failed' }
 if ($LASTEXITCODE) { throw 'Rust tests failed' }
 & $rust --edition 2024 --crate-name impactcue_core --crate-type cdylib --target x86_64-pc-windows-msvc $native -C opt-level=3 -C panic=abort -C target-feature=+crt-static -C strip=symbols -C link-arg=/Brepro --remap-path-prefix "$root=/ImpactCue" -o "$stage\ImpactCue.Core.dll"
 if ($LASTEXITCODE) { throw 'Rust build failed' }
-foreach ($proj in @('Source','ServerMod')) {
-    dotnet build "$root\$proj" --configuration Release "-p:SptPath=$SptPath" --nologo -warnaserror
-    if ($LASTEXITCODE) { throw "$proj build failed" }
-}
+dotnet build "$root\Source" --configuration Release "-p:SptPath=$SptPath" --nologo -warnaserror
+if ($LASTEXITCODE) { throw "Client build failed" }
 Copy-Item -LiteralPath "$root\Source\bin\Release\net10.0\ImpactCue-UI-MOD.dll" -Destination $client
 Copy-Item -LiteralPath "$stage\ImpactCue.Core.dll" -Destination "$client\Native"
-Copy-Item -LiteralPath "$root\ServerMod\bin\Release\net10.0\ImpactCue-WebConfig.dll" -Destination $server
-Copy-Item -LiteralPath "$root\LICENSE" -Destination $server
 foreach ($part in @('LICENSE','Crosshairs','FactionIcons','KillFeedLogos','sounds','locales')) {
     Copy-Item -LiteralPath "$root\$part" -Destination $client -Recurse
 }
 New-Item -ItemType Directory -Path "$client\Docs" | Out-Null
 Copy-Item -LiteralPath "$root\Docs\ThirdParty" -Destination "$client\Docs" -Recurse
 Copy-Item -LiteralPath "$root\README.md" -Destination $client
-foreach ($part in @('LICENSE','README.md','Crosshairs','FactionIcons','KillFeedLogos','sounds','locales','Docs','Native','Source','ServerMod','BUILD_IMPACTCUE.bat','Build-ImpactCue.ps1')) {
+foreach ($part in @('LICENSE','README.md','Crosshairs','FactionIcons','KillFeedLogos','sounds','locales','Docs','Native','Source','BUILD_IMPACTCUE.bat','Build-ImpactCue.ps1')) {
     $item = Get-Item -LiteralPath "$root\$part"
     if (!$item.PSIsContainer) {
         Copy-Item -LiteralPath $item.FullName -Destination $source

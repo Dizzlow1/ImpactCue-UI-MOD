@@ -68,7 +68,7 @@ internal sealed class ConfigEditSession : IDisposable
                     Directory.CreateDirectory(folder);
                     var copy = Path.Combine(folder, "before-merge-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") + ".cfg.bak");
                     File.Copy(path, copy);
-                    Plugin.Log?.LogWarning("A setting changed in both editors. Kept the in-game value and saved the web version to " + copy);
+                    Plugin.Log?.LogWarning("A setting changed on disk during editing. Kept the in-game value and backed up the file to " + copy);
                 }
                 if (File.GetLastWriteTimeUtc(path) != written)
                     throw new IOException("Settings changed again while merging. Save deferred.");

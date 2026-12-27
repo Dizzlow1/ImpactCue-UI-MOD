@@ -105,7 +105,7 @@ namespace Dizzlow.ImpactCue
                 if (!_configReloadUnavailableLogged)
                 {
                     _configReloadUnavailableLogged = true;
-                    Debug("External config sync: BepInEx ConfigFile.Reload() is unavailable; Web Config changes will apply on the next game launch.");
+                    Debug("Config reload unavailable. Restart the game to apply changes to the file.");
                 }
 
                 _lastObservedConfigWriteUtc = writeUtc;
@@ -125,7 +125,7 @@ namespace Dizzlow.ImpactCue
                     EndConfigWriteBatch(false);
                 }
                 CaptureCurrentConfigFileStamp();
-                Debug("External config change detected; ImpactCue settings reloaded.");
+                Debug("Reloaded ImpactCue settings from disk.");
             }
             catch (TargetInvocationException ex)
             {
